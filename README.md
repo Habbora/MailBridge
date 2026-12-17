@@ -1,5 +1,7 @@
 # MailBridge
 
+O MailBridge é distribuído sob a [licença Apache 2.0](LICENSE).
+
 Central de e-mails auto-hospedada para agentes de IA. Conecte várias caixas IMAP, defina permissões por agente via MCP e revise cada envio SMTP no painel antes de autorizá-lo.
 
 **Estado do projeto** — protótipo para uso privado em rede local ou por túnel SSH. As integrações com provedores reais ainda precisam de validação.
