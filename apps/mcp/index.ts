@@ -13,6 +13,9 @@ export async function mcp(
 			name,
 			{
 				description,
+				_meta: {
+					securitySchemes: [{ type: "oauth2", scopes: ["mailbridge"] }],
+				},
 				inputSchema: shape,
 				annotations: { readOnlyHint: readOnly },
 			},

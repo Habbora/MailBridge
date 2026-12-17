@@ -9,7 +9,12 @@ import { consultar } from "../../packages/core/mail";
 import { toolsFor } from "./agent-tools";
 import { json } from "./http";
 import { panelAuth, panelCookie, withCookie } from "./users";
-import { acceptsOrigin } from "../../packages/core/origin";
+import {
+	acceptsOrigin,
+	publicOrigin,
+	challenge,
+} from "../../packages/core/origin";
+import { chatGPT } from "./chatgpt";
 import { mailboxes } from "./mailboxes";
 import { adminRoutes } from "./admin";
 import { decisions } from "./decisions";
@@ -23,6 +28,7 @@ export function app(
 	standalone = process.env.MAILBRIDGE_MODE === "api",
 ) {
 	const oauth = fluxo();
+	const chat = chatGPT(redis, repo);
 	const sessions = new Map<string, ReturnType<typeof session>>();
 	const shared = { active: 0 };
 	const common = controle(redis, key, "global");
@@ -55,6 +61,7 @@ export function app(
 			"/*",
 			async ({ request: req, server }) => {
 				const url = new URL(req.url);
+				const issuer = publicOrigin ?? url.origin;
 				const origin = req.headers.get("origin");
 				const internal =
 					standalone &&
@@ -83,6 +90,14 @@ export function app(
 					});
 				}
 				try {
+					if (
+						url.pathname.startsWith("/.well-known/oauth-") ||
+						["/api/oauth/authorize", "/api/oauth/token"].includes(url.pathname)
+					) {
+						if (!url.pathname.startsWith("/.well-known/"))
+							await common.consumir("oauth", "chatgpt", 300);
+						return await chat.route(req, url, issuer);
+					}
 					if (url.pathname === "/oauth/callback" && req.method === "GET") {
 						try {
 							const { tenant, account, access_token } = await oauth.concluir(
@@ -110,8 +125,14 @@ export function app(
 						return json({}, 401);
 					};
 					if (internal || (!standalone && url.pathname === "/mcp")) {
-						const identity = await repo.agent(bearer);
-						if (!identity) return await negar();
+						const identity = bearer.startsWith("access_")
+							? await chat.identify(bearer, issuer)
+							: await repo.agent(bearer);
+						if (!identity) {
+							const denied = await negar();
+							denied.headers.set("WWW-Authenticate", challenge(issuer));
+							return denied;
+						}
 						const { agent, tenant } = identity;
 						const { uso, query } = get(tenant);
 						const { permissions, execute } = toolsFor(
@@ -164,6 +185,8 @@ export function app(
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120);
 					if (req.method !== "POST") return json({}, 405);
+					if (browser && path === "/oauth/consent")
+						return await chat.consent(await req.json(), owner.id, issuer);
 					if (
 						path.startsWith("/usuarios") ||
 						path === "/senha" ||

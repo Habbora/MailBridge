@@ -40,6 +40,14 @@ export function Dashboard({ identity }: { identity: Identity }) {
 		controls;
 	if (!d) return <p>{error?.message || "Carregando…"}</p>;
 	const { contas, agentes, fila, historico, uso } = d;
+	const ticket = new URLSearchParams(location.search).get("chatgpt");
+	if (ticket)
+		return (
+			<main className="mx-auto max-w-xl p-5">
+				{message && <p role="alert">{message}</p>}
+				<Agents data={d} controls={controls} ticket={ticket} />
+			</main>
+		);
 	const metrics = [
 		["Caixas conectadas", contas.length],
 		["Agentes ativos", agentes.length],

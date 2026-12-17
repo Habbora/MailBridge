@@ -5,66 +5,100 @@ import { Download, ShieldCheck } from "lucide-react";
 export function Agents({
 	data,
 	controls,
+	ticket,
 }: {
 	data: DashboardState;
 	controls: Controls;
+	ticket?: string;
 }) {
 	const { contas, agentes } = data;
 	const { busy, run, agent, remove, notify } = controls;
 	const email = (id: string) => contas.find((c) => c.id === id)?.email;
 	return (
-		<div className="grid xl:grid-cols-[1fr_360px] gap-5 items-start">
-			<section className="card">
-				<h2>Agentes MCP</h2>
-				<p className="mb-5 text-slate-500">{location.origin}/mcp</p>
-				<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
-					<div className="flex-1 basis-52">
-						<b>MailBridge para ChatGPT e Codex</b>
-						<p className="text-sm text-slate-500">
-							Plugin para mailbridge.habbora.com.br. Use o token do agente
-							ao conectar. O ZIP não inclui credenciais.
-						</p>
-					</div>
-					<Button asChild variant="outline">
-						<a href="/mailbridge-plugin.zip" download="mailbridge-plugin.zip">
-							<Download aria-hidden="true" />
-							Baixar plugin (ZIP)
-						</a>
-					</Button>
-				</div>
-				{!agentes.length && <p>Nenhum agente autorizado.</p>}
-				{agentes.map((a) => (
-					<div className="row" key={a.id}>
-						<div className="flex-1">
-							<b>{a.nome}</b>
-							<p>{a.contas.map(email).join(", ")}</p>
-							<small>
-								Envelopes {a.ler && " · Leitura"} {a.anexos && " · Anexos"}{" "}
-								{a.enviar && " · Propostas"}
-							</small>
+		<div
+			className={
+				ticket ? "" : "grid xl:grid-cols-[1fr_360px] gap-5 items-start"
+			}
+		>
+			{!ticket && (
+				<section className="card">
+					<h2>Agentes MCP</h2>
+					<p className="mb-5 text-slate-500">{location.origin}/mcp</p>
+					<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
+						<div className="flex-1 basis-52">
+							<b>MailBridge para ChatGPT</b>
+							<p className="text-sm text-slate-500">
+								No ChatGPT, clique em Conectar e autorize as caixas no
+								MailBridge.
+							</p>
 						</div>
-						<Button
-							variant="destructive"
-							disabled={busy}
-							onClick={() => remove(a)}
-						>
-							Revogar
+						<Button asChild variant="outline">
+							<a href="/mailbridge-plugin.zip" download="mailbridge-plugin.zip">
+								<Download aria-hidden="true" />
+								Baixar plugin (ZIP)
+							</a>
 						</Button>
 					</div>
-				))}
-			</section>
+					{!agentes.length && <p>Nenhum agente autorizado.</p>}
+					{agentes.map((a) => (
+						<div className="row" key={a.id}>
+							<div className="flex-1">
+								<b>{a.nome}</b>
+								<p>{a.contas.map(email).join(", ")}</p>
+								<small>
+									Envelopes {a.ler && " · Leitura"} {a.anexos && " · Anexos"}{" "}
+									{a.enviar && " · Propostas"}
+								</small>
+							</div>
+							<Button
+								variant="destructive"
+								disabled={busy}
+								onClick={() => remove(a)}
+							>
+								Revogar
+							</Button>
+						</div>
+					))}
+				</section>
+			)}
 			<form
 				className="card"
 				onSubmit={agent.handleSubmit((v) => {
 					if (!v.contas.length) return notify("Selecione uma conta.");
-					run("agente", v);
+					if (ticket) run("oauth/consent", { ...v, ticket, allow: true });
+					else run("agente", v);
 				})}
 			>
-				<h2>Autorizar agente</h2>
-				<label>
-					Nome do agente
-					<input required maxLength={80} {...agent.register("nome")} />
-				</label>
+				{ticket ? (
+					<>
+						<h2>Conectar ao ChatGPT</h2>
+						<p>
+							Espaço <b>{data.name}</b>
+						</p>
+						<p>
+							O ChatGPT poderá consultar as caixas selecionadas e renovar o
+							acesso até você revogá-lo em Agentes. Cada envio exige sua
+							aprovação no painel.
+						</p>
+						{!contas.length && (
+							<p>
+								Conecte uma caixa no{" "}
+								<a href="/" target="_blank" rel="noreferrer">
+									painel
+								</a>{" "}
+								e atualize esta página.
+							</p>
+						)}
+					</>
+				) : (
+					<>
+						<h2>Autorizar agente</h2>
+						<label>
+							Nome do agente
+							<input required maxLength={80} {...agent.register("nome")} />
+						</label>
+					</>
+				)}
 				<b>Caixas permitidas</b>
 				<small>Inclui consulta de totais, assuntos e remetentes.</small>
 				<div className="space-y-3 max-h-56 overflow-auto">
@@ -94,8 +128,18 @@ export function Agents({
 				))}
 				<Button disabled={busy || !contas.length}>
 					<ShieldCheck />
-					Gerar token MCP
+					{ticket ? "Autorizar ChatGPT" : "Gerar token MCP"}
 				</Button>
+				{ticket && (
+					<Button
+						type="button"
+						variant="outline"
+						disabled={busy}
+						onClick={() => run("oauth/consent", { ticket, allow: false })}
+					>
+						Cancelar
+					</Button>
+				)}
 			</form>
 		</div>
 	);

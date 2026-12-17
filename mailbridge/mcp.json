@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "mailbridge": {
+      "type": "streamable-http",
+      "url": "https://mailbridge.habbora.com.br/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://mailbridge.habbora.com.br/api/oauth/authorize",
+            "tokenUrl": "https://mailbridge.habbora.com.br/api/oauth/token",
+            "resource": "https://mailbridge.habbora.com.br/mcp",
+            "baseScopes": ["mailbridge"],
+            "client": {"mode":"provided","clientId":"mailbridge-chatgpt","tokenEndpointAuthMethod":"none"}
+          }
+        }
+      }
+    }
+  }
+}

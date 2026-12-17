@@ -1,4 +1,8 @@
-import { acceptsOrigin } from "../../packages/core/origin";
+import {
+	acceptsOrigin,
+	challenge,
+	publicOrigin,
+} from "../../packages/core/origin";
 import { capabilities } from "../../packages/core/tools";
 import { mcp } from "./index";
 export function gateway(apiUrl: string) {
@@ -25,9 +29,12 @@ export function gateway(apiUrl: string) {
 			if (!auth.ok)
 				return new Response(null, {
 					status: auth.status,
-					headers: auth.headers.has("retry-after")
-						? { "retry-after": auth.headers.get("retry-after")! }
-						: {},
+					headers:
+						auth.status === 401
+							? { "WWW-Authenticate": challenge(publicOrigin ?? url.origin) }
+							: auth.headers.has("retry-after")
+								? { "retry-after": auth.headers.get("retry-after")! }
+								: {},
 				});
 			if (req.method !== "POST")
 				return new Response(null, { status: 405, headers: { Allow: "POST" } });

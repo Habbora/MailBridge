@@ -30,6 +30,10 @@ export function useDashboard() {
 		mutationFn: async ({ path, data }: { path: string; data: unknown }) =>
 			api(path, data),
 		onSuccess: (r, v) => {
+			if (v.path === "oauth/consent") {
+				location.replace(r.redirect);
+				return;
+			}
 			if (v.path === "agente") {
 				setKey(r.chave);
 				agent.reset();

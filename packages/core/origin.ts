@@ -1,4 +1,8 @@
 export const publicOrigin = process.env.PUBLIC_ORIGIN || undefined;
+export const challenge = (issuer: string) =>
+	'Bearer resource_metadata="' +
+	issuer +
+	'/.well-known/oauth-protected-resource/mcp", scope="mailbridge"';
 if (
 	publicOrigin &&
 	(!publicOrigin.startsWith("https://") ||

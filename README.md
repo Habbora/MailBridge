@@ -15,6 +15,19 @@ Central de e-mails auto-hospedada para agentes de IA. Conecte várias caixas IMA
 
 **Estado do projeto** — protótipo para uso privado em rede local ou por túnel SSH. As integrações com provedores reais ainda precisam de validação.
 
+## Conectar o ChatGPT pelo navegador
+
+No ChatGPT, escolha **Conectar** no MailBridge, entre no painel, selecione as caixas e permissões e clique em **Autorizar ChatGPT**. Revogue a conexão em **Agentes**. O fluxo não exige token manual do agente. As propostas de envio continuam sujeitas a aprovação.
+
+### Publicação pelo administrador
+
+1. Publique API, MCP e frontend com a mesma origem HTTPS em `PUBLIC_ORIGIN`. O ZIP incluído usa `https://mailbridge.habbora.com.br`. Em instalações separadas, encaminhe `/api/*` à API, `/mcp` ao gateway e `/.well-known/oauth-*` ao frontend ou à API. Preserve o Host público.
+2. Confira se `/.well-known/oauth-authorization-server` e `/.well-known/oauth-protected-resource/mcp` retornam JSON e se uma chamada sem credenciais a `/mcp` retorna 401 com WWW-Authenticate.
+3. Atualize o plugin privado com [mailbridge-plugin.zip](apps/web/public/mailbridge-plugin.zip). Confira no painel da OpenAI se o retorno indicado é exatamente `https://chatgpt.com/connector_platform_oauth_redirect`. O cliente público pré-registrado `mailbridge-chatgpt` usa PKCE S256, autenticação de cliente `none` e escopo `mailbridge`. Outros clientes e retornos são recusados.
+4. Teste com uma caixa de teste e peça ao ChatGPT para listar as contas. Revogue o agente no MailBridge e confira que o acesso foi interrompido.
+
+O Redis guarda as solicitações por 10 minutos, códigos por 90 segundos, acessos por uma hora e credenciais de renovação por 30 dias a cada rotação. Use Redis privado com política sem expulsão de chaves. A perda desses dados exige reconexão. Evite registrar parâmetros de autorização, cookies e credenciais nos logs do proxy.
+
 ## Central web e MCP
 
 No Windows com Bun e Docker Desktop ativos, abra `Iniciar Central.cmd`. No terminal, a sequência equivalente é `bun scripts/config.ts` e `docker compose -f compose.central.yaml up -d --build --wait`. Acesse http://127.0.0.1:8787 e consulte o token localmente com `Get-Content .\dados\admin` no PowerShell ou `cat dados/admin` no Linux. Não envie tokens pelo chat.

@@ -58,7 +58,9 @@ const home = page(
 	"Consulte e-mails por MCP com acesso limitado às caixas e ferramentas que você escolher.",
 	`
 <div class="endpoint"><small>STREAMABLE HTTP · POST</small>${block(endpoint)}</div>
-<h2>Primeira conexão</h2>
+<h2>ChatGPT</h2>
+<p>No plugin MailBridge, clique em Conectar, entre no painel, selecione as caixas e autorize o ChatGPT. Para interromper o acesso, abra Agentes e revogue a conexão.</p>
+<h2>Primeira conexão com token manual</h2>
 <ol><li>No <a href="/">painel</a>, conecte uma caixa de teste em <b>Contas</b>.</li><li>Em <b>Agentes</b>, selecione apenas essa caixa, marque <b>Ler corpo das mensagens</b> e gere o token MCP.</li><li>Guarde o valor em <code>MAILBRIDGE_MCP_TOKEN</code> no ambiente do cliente. Use um token por agente. Evite incluir segredos em código, URLs ou conversas.</li></ol>
 <aside>O agente usa <b>Bearer</b>. OAuth do Google e da Microsoft conecta a caixa ao MailBridge. Para cortar o acesso, revogue o token em Agentes.</aside>
 <h2>Escolha seu cliente</h2><div class="links">${integrations.map((i) => `<a href="#${i.id}">${i.title} ↓</a>`).join("")}</div>

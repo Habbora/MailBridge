@@ -21,7 +21,10 @@ Bun.serve({
 		const url = new URL(req.url);
 		if (url.pathname === "/healthz") return new Response("ok");
 		if (url.host !== origin.host) return new Response(null, { status: 403 });
-		if (legacy.has(url.pathname)) {
+		if (
+			legacy.has(url.pathname) ||
+			url.pathname.startsWith("/.well-known/oauth-")
+		) {
 			const headers = new Headers();
 			for (const name of ["origin", "authorization", "content-type"]) {
 				const value = req.headers.get(name);
