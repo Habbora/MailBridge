@@ -18,7 +18,10 @@ export function secrets(dir: string) {
 		if (!/^[0-9a-f]{64}$/.test(value)) throw Error("Chave inválida");
 		return value;
 	}
-	return { admin: get("admin"), key: get("chave") };
+	return {
+		admin: process.env.MAILBRIDGE_ADMIN_HASH ? undefined : get("admin"),
+		key: get("chave"),
+	};
 }
 export function vault(secret: string) {
 	const key = Buffer.from(secret, "hex");

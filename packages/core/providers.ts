@@ -1,7 +1,9 @@
 import { randomBytes, createHash } from "node:crypto";
 import nodemailer from "nodemailer";
 
-const redirect_uri = "http://localhost:8787/oauth/callback";
+import { publicOrigin } from "./origin";
+const redirect_uri =
+	(publicOrigin ?? "http://localhost:8787") + "/oauth/callback";
 const providers = {
 	google: {
 		host: "imap.gmail.com",

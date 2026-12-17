@@ -1,0 +1,100 @@
+services:
+  init:
+    image: alpine:3.22
+    restart: "no"
+    volumes:
+      - central_data:/data
+      - pg_secret:/pg
+      - redis_secret:/cache
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        for dir in /pg /cache; do
+          if [ ! -s "$$dir/password" ]; then
+            od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$$dir/tmp"
+            test "$$(wc -c < "$$dir/tmp")" -eq 64
+            mv "$$dir/tmp" "$$dir/password"
+          fi
+          chmod 444 "$$dir/password"
+        done
+        chown 1000:1000 /data
+        chmod 700 /data
+    networks: [private]
+  central:
+    build:
+      context: .
+      dockerfile: Dockerfile.central
+    command: ["bun","apps/api/production.ts"]
+    user: "1000:1000"
+    depends_on:
+      init: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Configure PUBLIC_ORIGIN}"
+      MAILBRIDGE_ADMIN_HASH: "${MAILBRIDGE_ADMIN_HASH:?Configure MAILBRIDGE_ADMIN_HASH}"
+      PORT: "3000"
+      BIND: 0.0.0.0
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      MICROSOFT_CLIENT_ID: "${MICROSOFT_CLIENT_ID:-}"
+      MICROSOFT_CLIENT_SECRET: "${MICROSOFT_CLIENT_SECRET:-}"
+      MCP_POR_MINUTO: "${MCP_POR_MINUTO:-60}"
+      IMAP_POR_MINUTO: "${IMAP_POR_MINUTO:-30}"
+      PROPOSTAS_POR_MINUTO: "${PROPOSTAS_POR_MINUTO:-5}"
+      IMAP_SIMULTANEAS: "${IMAP_SIMULTANEAS:-8}"
+      CACHE_SEGUNDOS: "${CACHE_SEGUNDOS:-20}"
+    expose: ["3000"]
+    volumes:
+      - central_data:/app/dados
+      - pg_secret:/run/pg-secret:ro
+      - redis_secret:/run/redis-secret:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [private,default]
+  postgres:
+    image: postgres:17-alpine
+    depends_on:
+      init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_DB: habbora
+      POSTGRES_USER: habbora
+      POSTGRES_PASSWORD_FILE: /run/pg-secret/password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - pg_secret:/run/pg-secret:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U habbora -d habbora"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [private]
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    depends_on:
+      init: {condition: service_completed_successfully}
+    command: ["sh","-ec",'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$(cat /run/redis-secret/password)"']
+    volumes:
+      - redis_data:/data
+      - redis_secret:/run/redis-secret:ro
+    healthcheck:
+      test: ["CMD-SHELL",'REDISCLI_AUTH="$$(cat /run/redis-secret/password)" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [private]
+    restart: unless-stopped
+networks:
+  private:
+    internal: true
+  default: {}
+volumes:
+  central_data:
+  pg_data:
+  redis_data:
+  pg_secret:
+  redis_secret:

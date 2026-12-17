@@ -8,11 +8,11 @@ await redis.ping();
 const { api, monitor } = app(db, redis, key);
 api.listen({
 	hostname: process.env.BIND ?? "127.0.0.1",
-	port: 8787,
+	port: Number(process.env.PORT || 8787),
 	maxRequestBodySize: 65536,
 	idleTimeout: 90,
 });
 const tick = () => monitor().catch(() => console.error("Falha ao monitorar"));
 setInterval(tick, 300000);
 void tick();
-console.log("MailBridge • http://127.0.0.1:8787");
+console.log("MailBridge", process.env.PUBLIC_ORIGIN || "http://127.0.0.1:8787");

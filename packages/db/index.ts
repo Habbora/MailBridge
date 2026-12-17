@@ -40,13 +40,14 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		if (first && first.keyCheck !== check)
 			throw Error("Chave diferente da usada pelo banco");
 	}
-	async function tenant(admin: string) {
+	async function tenantByDigest(digest: string) {
 		const [r] = await db
 			.select()
 			.from(tenants)
-			.where(eq(tenants.admin, hash(admin)));
+			.where(eq(tenants.admin, digest));
 		return r;
 	}
+	const tenant = (admin: string) => tenantByDigest(hash(admin));
 	async function agent(bearer: string) {
 		const [row] = await db
 			.select()
@@ -60,14 +61,17 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	async function create(
 		name: string,
-		admin: string,
+		admin: string | { digest: string },
 		id: string = randomUUID(),
 		legacy?: State,
 	) {
 		await db.transaction(async (tx) => {
-			await tx
-				.insert(tenants)
-				.values({ id, name, admin: hash(admin), keyCheck: check });
+			await tx.insert(tenants).values({
+				id,
+				name,
+				admin: typeof admin === "string" ? hash(admin) : admin.digest,
+				keyCheck: check,
+			});
 			await persist(
 				tx,
 				id,
@@ -202,6 +206,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		schema,
 		create,
 		tenant,
+		tenantByDigest,
 		agent,
 		activeAgent,
 		authorizedMailboxes,

@@ -7,6 +7,7 @@ import { fluxo, enviar } from "../../packages/core/providers";
 import { consultar } from "../../packages/core/mail";
 import { mcp } from "../mcp";
 import { json } from "./http";
+import { acceptsOrigin } from "../../packages/core/origin";
 import { mailboxes } from "./mailboxes";
 import { adminRoutes } from "./admin";
 import { decisions } from "./decisions";
@@ -51,11 +52,7 @@ export function app(
 			async ({ request: req, server }) => {
 				const url = new URL(req.url);
 				const origin = req.headers.get("origin");
-				if (
-					!["127.0.0.1", "localhost"].includes(url.hostname) ||
-					(origin && origin !== url.origin)
-				)
-					return json({}, 403);
+				if (!acceptsOrigin(url, origin)) return json({}, 403);
 				if (
 					req.method === "GET" &&
 					(url.pathname === "/" ||
