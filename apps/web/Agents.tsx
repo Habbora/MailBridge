@@ -1,7 +1,7 @@
 import { Button } from "./components/ui/button";
 import type { DashboardState } from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
-import { ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 export function Agents({
 	data,
 	controls,
@@ -17,6 +17,21 @@ export function Agents({
 			<section className="card">
 				<h2>Agentes MCP</h2>
 				<p className="mb-5 text-slate-500">{location.origin}/mcp</p>
+				<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
+					<div className="flex-1 basis-52">
+						<b>MailBridge para ChatGPT e Codex</b>
+						<p className="text-sm text-slate-500">
+							Plugin para mailbridge.habbora.com.br. Use o token do agente
+							ao conectar. O ZIP não inclui credenciais.
+						</p>
+					</div>
+					<Button asChild variant="outline">
+						<a href="/mailbridge-plugin.zip" download="mailbridge-plugin.zip">
+							<Download aria-hidden="true" />
+							Baixar plugin (ZIP)
+						</a>
+					</Button>
+				</div>
 				{!agentes.length && <p>Nenhum agente autorizado.</p>}
 				{agentes.map((a) => (
 					<div className="row" key={a.id}>
