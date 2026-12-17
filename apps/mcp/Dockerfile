@@ -1,4 +1,5 @@
 FROM oven/bun:1.4.5 AS base
+LABEL org.opencontainers.image.title="MailBridge MCP"
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
