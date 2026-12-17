@@ -45,11 +45,9 @@ print([item.type for item in response.output])`,
 		title: "Codex",
 		id: "codex",
 		url: "https://developers.openai.com/codex/mcp/",
-		text: "Inclua este bloco em ~/.codex/config.toml. Defina a variável antes de iniciar o Codex. Execute codex mcp list para conferir o registro e peça a lista de contas de teste.",
-		code: `[mcp_servers.mailbridge]
-url = "${endpoint}"
-bearer_token_env_var = "MAILBRIDGE_MCP_TOKEN"
-enabled_tools = ["contas", "buscar", "ler"]`,
+		text: "Cadastre a URL sem variável de token. Se o navegador não abrir automaticamente, execute o segundo comando. Confira o endereço de retorno local e escolha as caixas permitidas.",
+		code: `codex mcp add mailbridge --url ${endpoint}
+codex mcp login mailbridge`,
 	},
 	{
 		title: "n8n",

@@ -49,6 +49,18 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
 		await page.getByRole("button", { name: "Agentes", exact: true }).click();
 		const version = await page.getByText(/^v\d+\.\d+\.\d+/).innerText();
+		await page
+			.context()
+			.grantPermissions(["clipboard-read", "clipboard-write"]);
+		await page.getByRole("button", { name: "Copiar URL do MCP" }).click();
+		await expect
+			.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+			.toBe(url + "mcp");
+		await page.getByText(/MCP personalizado · Codex/).click();
+		await page.getByRole("button", { name: "Copiar JSON MCP" }).click();
+		await expect
+			.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+			.toContain('"url": "' + url + 'mcp"');
 		const download = page.waitForEvent("download");
 		await page
 			.getByRole("link", { name: `Baixar plugin ${version} (ZIP)` })

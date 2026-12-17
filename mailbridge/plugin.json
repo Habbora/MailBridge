@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mailbridge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Pesquise e leia e-mails, consulte anexos e prepare respostas para aprovação no MailBridge.",
   "extensions": {
     "com.openai": {

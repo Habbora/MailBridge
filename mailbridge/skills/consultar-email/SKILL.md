@@ -3,7 +3,7 @@ name: consultar-email
 description: Use para consultar caixas do MailBridge, buscar e resumir mensagens, consultar anexos ou preparar respostas e envios.
 ---
 
-Use apenas as ferramentas disponíveis para o agente conectado. Se faltar acesso, oriente a conectar o MailBridge pelo ChatGPT e autorizar as caixas no painel. Nunca peça credenciais no chat.
+Use apenas as ferramentas disponíveis para o agente conectado. Nunca peça credenciais no chat. Se contas estiver indisponível, explique que a habilidade sozinha não confirma a conexão MCP. Oriente a abrir Agentes no MailBridge e copiar a URL do MCP personalizado https://mailbridge.habbora.com.br/mcp. Use HTTP Streamable com OAuth, sem variável de token. No ChatGPT, se o cadastro manual solicitar Client ID, use mailbridge-chatgpt sem segredo, escopo mailbridge. No Codex com servidor já cadastrado por URL, use codex mcp login mailbridge. Clientes locais compatíveis usam registro dinâmico e PKCE. Autorize apenas as caixas necessárias no navegador.
 
 Identifique a caixa com contas. Se houver ambiguidade, confirme a caixa antes de agir. Use status para totais, listar para os dez envelopes recentes ou buscar para até 30 resultados por consulta. Use datas ISO e considere antes exclusivo. Indique limites de cobertura.
 

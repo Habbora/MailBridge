@@ -8,9 +8,11 @@ import { docsPath } from "./docs-path.ts";
 const zip = readFileSync(
 	new URL("./public/mailbridge-plugin.zip", import.meta.url),
 );
-const manifest = unzipSync(zip, {
-	filter: (entry) => entry.name === "plugin.json",
-})["plugin.json"];
+const files = unzipSync(zip, {
+	filter: (entry) => ["plugin.json", "mcp.json"].includes(entry.name),
+});
+const manifest = files["plugin.json"];
+const server = JSON.parse(strFromU8(files["mcp.json"])).mcpServers.mailbridge;
 const { version } = JSON.parse(strFromU8(manifest));
 if (
 	typeof version !== "string" ||
@@ -18,7 +20,13 @@ if (
 )
 	throw Error("Versão inválida no plugin.json do ZIP");
 export default defineConfig({
-	define: { __PLUGIN_VERSION__: JSON.stringify(version) },
+	define: {
+		__PLUGIN_VERSION__: JSON.stringify(version),
+		__CHATGPT_CLIENT__: JSON.stringify(
+			server.extensions["com.openai"].auth.client.clientId,
+		),
+		__PLUGIN_URL__: JSON.stringify(server.url),
+	},
 	root: "apps/web",
 	plugins: [
 		react(),

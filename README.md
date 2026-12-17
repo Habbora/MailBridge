@@ -23,10 +23,21 @@ No ChatGPT, escolha **Conectar** no MailBridge, entre no painel, selecione as ca
 
 1. Publique API, MCP e frontend com a mesma origem HTTPS em `PUBLIC_ORIGIN`. O ZIP incluído usa `https://mailbridge.habbora.com.br`. Em instalações separadas, encaminhe `/api/*` à API, `/mcp` ao gateway e `/.well-known/oauth-*` ao frontend ou à API. Preserve o Host público.
 2. Confira se `/.well-known/oauth-authorization-server` e `/.well-known/oauth-protected-resource/mcp` retornam JSON e se uma chamada sem credenciais a `/mcp` retorna 401 com WWW-Authenticate.
-3. Atualize o plugin privado com [mailbridge-plugin.zip](apps/web/public/mailbridge-plugin.zip). Confira no painel da OpenAI se o retorno indicado é exatamente `https://chatgpt.com/connector_platform_oauth_redirect`. O cliente público pré-registrado `mailbridge-chatgpt` usa PKCE S256, autenticação de cliente `none` e escopo `mailbridge`. Outros clientes e retornos são recusados.
+3. Atualize o plugin privado com [mailbridge-plugin.zip](apps/web/public/mailbridge-plugin.zip). Confira no painel da OpenAI se o retorno indicado é exatamente `https://chatgpt.com/connector_platform_oauth_redirect`. O cliente público pré-registrado `mailbridge-chatgpt` usa PKCE S256, autenticação de cliente `none` e escopo `mailbridge`.
 4. Teste com uma caixa de teste e peça ao ChatGPT para listar as contas. Revogue o agente no MailBridge e confira que o acesso foi interrompido.
 
 O Redis guarda as solicitações por 10 minutos, códigos por 90 segundos, acessos por uma hora e credenciais de renovação por 30 dias a cada rotação. Use Redis privado com política sem expulsão de chaves. A perda desses dados exige reconexão. Evite registrar parâmetros de autorização, cookies e credenciais nos logs do proxy.
+
+## Codex e outros clientes MCP locais
+
+Em **Agentes**, clique em **Copiar URL do MCP**. Abra **MCP personalizado** para copiar o comando do Codex ou o JSON. Use HTTP Streamable com OAuth, sem cabeçalhos manuais. No Codex, se já cadastrou a URL, remova a variável de token desse cadastro e execute apenas o comando de login.
+
+```sh
+codex mcp add mailbridge --url https://mailbridge.habbora.com.br/mcp
+codex mcp login mailbridge
+```
+
+O servidor anuncia registro dinâmico em `/api/oauth/register`. Clientes públicos usam PKCE S256 e retorno HTTP em 127.0.0.1, localhost ou [::1] com porta explícita. Só a porta pode variar entre registro e autorização. O nome informado pelo cliente local não é verificado. Autorize somente conexões que você iniciou. Registros expiram após 180 dias. Clientes com outros retornos externos, esquemas personalizados ou autenticação por segredo exigem integração específica.
 
 ## Central web e MCP
 

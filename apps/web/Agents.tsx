@@ -1,7 +1,7 @@
 import { Button } from "./components/ui/button";
 import type { DashboardState } from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck, Copy } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./lib/api";
 export function Agents({
@@ -16,6 +16,15 @@ export function Agents({
 	const { contas, agentes } = data;
 	const { busy, run, agent, remove, notify } = controls;
 	const email = (id: string) => contas.find((c) => c.id === id)?.email;
+	const endpoint = location.origin + "/mcp";
+	async function copy(value: string) {
+		try {
+			await navigator.clipboard.writeText(value);
+			notify("Copiado para a área de transferência.");
+		} catch {
+			window.prompt("Selecione e copie o texto", value);
+		}
+	}
 	const preview = useQuery<{ name: string; local: boolean; origin: string }>({
 		queryKey: ["oauth", ticket],
 		queryFn: () => api("oauth/preview", { ticket }),
@@ -37,16 +46,87 @@ export function Agents({
 			{!ticket && (
 				<section className="card">
 					<h2>Agentes MCP</h2>
-					<p className="mb-5 text-slate-500">{location.origin}/mcp</p>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<code className="break-all text-sm">{endpoint}</code>
+						<Button variant="outline" onClick={() => copy(endpoint)}>
+							<Copy aria-hidden="true" />
+							Copiar URL do MCP
+						</Button>
+					</div>
+					<details className="mb-5 rounded-xl border border-slate-200 p-4">
+						<summary className="cursor-pointer font-medium">
+							MCP personalizado · Codex e outros agentes
+						</summary>
+						<div className="mt-3 grid gap-3 text-sm">
+							<p>
+								Escolha HTTP Streamable com OAuth. Cole a URL acima e deixe o
+								token e os cabeçalhos vazios. Clientes locais com registro
+								dinâmico podem abrir a autorização no navegador.
+							</p>
+							<p>
+								Para o Codex, adicione o servidor e faça login se solicitado. Se
+								já houver um cadastro com token, remova a variável de token
+								desse cadastro antes de entrar.
+							</p>
+							<code className="break-all">
+								codex mcp add mailbridge --url {endpoint}
+								<br />
+								codex mcp login mailbridge
+							</code>
+							<div className="flex flex-wrap gap-2">
+								<Button
+									variant="outline"
+									onClick={() =>
+										copy("codex mcp add mailbridge --url " + endpoint)
+									}
+								>
+									Copiar comando do Codex
+								</Button>
+								<Button
+									variant="outline"
+									onClick={() =>
+										copy(
+											JSON.stringify(
+												{
+													mcpServers: {
+														mailbridge: {
+															type: "streamable-http",
+															url: endpoint,
+														},
+													},
+												},
+												null,
+												2,
+											),
+										)
+									}
+								>
+									Copiar JSON MCP
+								</Button>
+							</div>
+							<p>
+								ChatGPT com configuração manual · OAuth, Client ID{" "}
+								<code>{__CHATGPT_CLIENT__}</code>, sem segredo. Escopo{" "}
+								<code>mailbridge</code>.
+							</p>
+							<Button
+								variant="outline"
+								className="justify-self-start"
+								onClick={() => copy(__CHATGPT_CLIENT__)}
+							>
+								Copiar Client ID do ChatGPT
+							</Button>
+						</div>
+					</details>
 					<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
 						<div className="flex-1 basis-52">
-							<b>MailBridge para ChatGPT</b>
+							<b>MailBridge para ChatGPT e Codex</b>
 							<span className="ml-2 inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
 								v{__PLUGIN_VERSION__}
 							</span>
 							<p className="text-sm text-slate-500">
-								No ChatGPT, clique em Conectar e autorize as caixas no
-								MailBridge.
+								O ZIP inclui a configuração OAuth para {__PLUGIN_URL__}.
+								Autorize as caixas no navegador ao conectar.
 							</p>
 						</div>
 						<Button asChild variant="outline">
