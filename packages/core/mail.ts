@@ -1,4 +1,5 @@
 import { ImapFlow } from "imapflow";
+import { scanInbox } from "./alerts";
 import { attachments, readText, address } from "./message";
 export async function consultar(
 	{ host, email, senha, access_token }: any,
@@ -52,6 +53,7 @@ function parteTexto(node) {
 export async function lerCaixa(client, action, args: any[] = []) {
 	const allowed = [
 		"status",
+		"monitor",
 		"listar",
 		"ler",
 		"buscar",
@@ -80,6 +82,8 @@ export async function lerCaixa(client, action, args: any[] = []) {
 				uidNext: Number(box.uidNext),
 			};
 			if (action === "status") return status;
+			if (action === "monitor")
+				return await scanInbox(client, status, args[0], args[1]);
 			if (action === "buscar") {
 				const { de, assunto, texto, desde, antes, naoLidas } = args[0];
 				const ids = await client.search(

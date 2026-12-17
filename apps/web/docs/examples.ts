@@ -91,6 +91,16 @@ export const routes = [
 	],
 	["teste", "id", "Consulta o estado da INBOX."],
 	[
+		"avisos/configurar",
+		"conta, ativo, assuntos, remetentes, desde?",
+		"Configura o monitor. Use um UUID de conta, um booleano, duas listas de textos e uma data UTC AAAA-MM-DD opcional. A primeira verificação ignora o histórico.",
+	],
+	[
+		"avisos",
+		"conta, before?",
+		"Retorna até 50 avisos recentes em items. Se more for verdadeiro, envie o seq do último item como before.",
+	],
+	[
 		"oauth",
 		"provider, email",
 		"Retorna url para autorização no navegador. Use google ou microsoft.",

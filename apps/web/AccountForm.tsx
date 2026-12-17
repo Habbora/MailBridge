@@ -127,9 +127,9 @@ export function AccountForm({
 				const data = Object.fromEntries(new FormData(form));
 				if (
 					account &&
-					data.email !== account.email &&
+					(data.email !== account.email || data.host !== account.host) &&
 					!confirm(
-						"Os agentes atuais manterão acesso ao novo endereço. Continuar?",
+						"Os agentes manterão acesso à caixa. Trocar o e-mail ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?",
 					)
 				)
 					return;

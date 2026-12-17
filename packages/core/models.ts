@@ -6,7 +6,22 @@ export interface Monitor {
 	ok: boolean;
 	novos?: boolean;
 }
+export interface AlertSettings {
+	assuntos: string[];
+	remetentes: string[];
+	desde?: string;
+	cursor?: { uidValidity: string; uid: number };
+}
+export interface MailAlert {
+	conta: string;
+	uidValidity: string;
+	uid: number;
+	de: string[];
+	assunto: string;
+	recebido: string;
+}
 export interface Mailbox {
+	avisos?: AlertSettings;
 	id: string;
 	email: string;
 	host: string;

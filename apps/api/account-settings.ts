@@ -118,6 +118,8 @@ export async function editAccount(
 			state.fila.some((d) => d.conta === id)
 		)
 			return false;
+		if (current.email !== candidate.email || current.host !== candidate.host)
+			delete current.avisos;
 		Object.assign(current, candidate, {
 			smtp: candidate.smtp,
 			monitor: { ...status, ok: true, quando: new Date().toISOString() },

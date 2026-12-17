@@ -41,7 +41,8 @@ export function mailboxes(
 			args,
 			async () => {
 				const dados = await backend(await credencial(c), op, args);
-				if (c.id && !cache && op === "status") uso.invalidar(c.id);
+				if (c.id && !cache && (op === "status" || op === "monitor"))
+					uso.invalidar(c.id);
 				return dados;
 			},
 			cache,
@@ -77,20 +78,29 @@ export function mailboxes(
 		for (const c of (await repo.read(tenant)).contas) {
 			let status;
 			try {
-				status = await query(c, "status", []);
+				status = c.avisos
+					? await query(c, "monitor", [c.id, c.avisos])
+					: await query(c, "status", []);
 			} catch (e) {
 				if (e instanceof Limite) continue;
 			}
-			await change((s) => {
+			await repo.change(tenant, (s, notices) => {
 				const current = s.contas.find((x) => x.id === c.id);
 				if (
 					!current ||
 					current.email !== c.email ||
 					current.host !== c.host ||
-					current.senha !== c.senha
+					current.senha !== c.senha ||
+					JSON.stringify(current.avisos) !== JSON.stringify(c.avisos)
 				)
 					return;
 				const old = current.monitor;
+				if (status && current.avisos) {
+					const { cursor, alerts, ...info } = status;
+					current.avisos.cursor = cursor;
+					notices.push(...alerts);
+					status = info;
+				}
 				current.monitor = {
 					...old,
 					...status,

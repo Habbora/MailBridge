@@ -35,12 +35,43 @@ export function adminRoutes(
 					contas: db.contas.map((c) => ({
 						...resumo(c),
 						monitor: c.monitor,
+						avisos: c.avisos,
 						smtp: c.smtp,
 						porta: c.porta,
 						provider: c.provider,
 					})),
 					agentes: db.agentes.map(({ hash, ...a }) => a),
 				});
+			}
+			case "/avisos": {
+				const { conta, before } = z
+					.object({ conta: id, before: z.number().int().positive().optional() })
+					.parse(body);
+				return json(await repo.alerts(tenant, conta, before));
+			}
+			case "/avisos/configurar": {
+				const { conta, ativo, ...filters } = z
+					.object({
+						conta: id,
+						ativo: z.boolean(),
+						assuntos: z.array(z.string().trim().min(1).max(120)).max(20),
+						remetentes: z.array(z.email().max(254)).max(20),
+						desde: z.iso.date().optional(),
+					})
+					.parse(body);
+				if (ativo && !filters.assuntos.length && !filters.remetentes.length)
+					return json(
+						{ erro: "Escolha pelo menos um assunto ou remetente." },
+						400,
+					);
+				await change((s) => {
+					const c = s.contas.find((x) => x.id === conta);
+					if (!c) throw Error();
+					c.avisos = ativo
+						? { ...filters, cursor: c.avisos?.cursor }
+						: undefined;
+				});
+				return json({});
 			}
 			case "/oauth":
 				return json({

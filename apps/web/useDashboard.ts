@@ -55,7 +55,7 @@ export function useDashboard() {
 		if (
 			confirm(
 				item.email
-					? "Desconectar a conta e remover as autorizações associadas?"
+					? "Desconectar a conta e remover seus avisos, filtros e autorizações?"
 					: "Revogar o token do agente?",
 			)
 		)

@@ -59,6 +59,14 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await edit.getByText("Testar IMAP e salvar").click();
 		await expect(edit).toBeHidden();
 		await expect(page.getByText(/SMTP smtp.example.com:587/)).toBeVisible();
+		await page.getByRole("button", { name: "Avisos", exact: true }).click();
+		await page.getByLabel("Ativar avisos desta caixa").check();
+		await page.getByLabel("Palavras no assunto").fill("cobrança, vencimento");
+		await page.getByText("Salvar filtros").click();
+		await expect(
+			page.getByText("Aguardando a primeira verificação", { exact: true }),
+		).toBeVisible();
+		await page.getByRole("button", { name: "Contas", exact: true }).click();
 
 		await expect(
 			page.getByText("caixa@example.com", { exact: true }),

@@ -25,3 +25,10 @@ CREATE TABLE IF NOT EXISTS panel_users(
 );
 CREATE INDEX IF NOT EXISTS panel_users_tenant ON panel_users(tenant);
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS templates text;
+CREATE TABLE IF NOT EXISTS mail_alerts(
+ seq bigserial PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id),
+ mailbox uuid NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
+ validity text NOT NULL, uid bigint NOT NULL, payload text NOT NULL,
+ UNIQUE(mailbox,validity,uid)
+);
+CREATE INDEX IF NOT EXISTS mail_alerts_lookup ON mail_alerts(tenant, mailbox, seq DESC);

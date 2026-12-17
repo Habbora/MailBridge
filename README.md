@@ -85,6 +85,14 @@ Antes da primeira migração, pare a central antiga e preserve uma cópia privad
 
 Para voltar ao protótipo, pare a central nova com `docker compose -f compose.central.yaml down` e execute `bun central.mjs` com a cópia anterior dos dados. Alterações posteriores à migração ficam somente no PostgreSQL. Confira especialmente propostas antigas para evitar envio duplicado. Não remova volumes com dados. Para backup mantenha cópias protegidas do PostgreSQL, `.env`, `dados/chave` e `dados/admin`. A perda da chave impede a recuperação das credenciais.
 
+### Avisos da INBOX
+
+Em **Avisos**, selecione a caixa, marque a opção de ativação e salve pelo menos um termo do assunto ou remetente exato. Separe opções por vírgula. Por exemplo, use `cobrança, vencimento`. A comparação de assunto ignora acentos e maiúsculas. Se configurar também remetentes, uma das opções de cada grupo deve coincidir. A data opcional limita a data interna de recebimento a partir de meia-noite UTC.
+
+O monitor existente verifica a INBOX em modo somente leitura a cada cinco minutos. A primeira execução após a ativação e cada troca de UIDVALIDITY registram UIDNEXT menos um sem gerar avisos antigos. Aguarde **Monitor ativo** antes de enviar uma mensagem de teste. O monitor busca até 250 envelopes por rodada em lotes de 50. O PostgreSQL grava o progresso e os avisos juntos, com unicidade por caixa, UIDVALIDITY e UID. Em falha, o lote volta a ser consultado. Mensagens removidas do servidor antes da consulta não podem ser detectadas.
+
+Os avisos ficam no painel do espaço e incluem remetente, assunto e data, sem corpo nem anexos. Desativar mantém o histórico. Reativar inicia uma nova referência. Desconectar a caixa ou trocar e-mail ou servidor IMAP remove seus avisos e filtros. Não há envio externo, webhook para o Dot nem nova ferramenta MCP.
+
 ### Limites e cache da central
 
 Os valores abaixo são padrões por processo. Para alterá-los, defina as variáveis no arquivo privado `.env` e reinicie a central ou recrie o serviço Compose.

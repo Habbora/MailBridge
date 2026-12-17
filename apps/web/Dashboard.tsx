@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
 	UsersRound,
+	Bell,
 	Inbox,
 	Bot,
 	Send,
@@ -22,8 +23,10 @@ const tabs = [
 	"Atividade",
 	"Uso e limites",
 	"Usuários",
+	"Avisos",
 ];
-const icons = [Inbox, Bot, Send, Activity, Server, UsersRound];
+const icons = [Inbox, Bot, Send, Activity, Server, UsersRound, Bell];
+import { Alerts } from "./Alerts";
 import { Accounts } from "./Accounts";
 import { Agents } from "./Agents";
 import { Approvals } from "./Approvals";
@@ -158,6 +161,7 @@ export function Dashboard({ identity }: { identity: Identity }) {
 				{tab === 3 && <History historico={historico} />}
 				{tab === 5 && <Users identity={identity} />}
 				{tab === 4 && <Usage uso={uso} />}
+				{tab === 6 && <Alerts data={d} controls={controls} />}
 				{key && (
 					<div
 						role="dialog"

@@ -1,7 +1,7 @@
 import { panelUsers } from "./users";
-import { sql, eq, and, desc, inArray } from "drizzle-orm";
-import type { Agent, Mailbox } from "../core/models";
-import { pgTable, uuid, text, bigserial } from "drizzle-orm/pg-core";
+import { sql, eq, and, desc, inArray, lt } from "drizzle-orm";
+import type { Agent, Mailbox, MailAlert } from "../core/models";
+import { pgTable, uuid, text, bigserial, bigint } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { hash, vault } from "../core/crypto";
 import { randomUUID } from "node:crypto";
@@ -23,6 +23,14 @@ const mailboxes = pgTable("mailboxes", {
 });
 const agents = pgTable("agents", { ...fields(), digest: text().notNull() });
 const drafts = pgTable("drafts", fields());
+const notifications = pgTable("mail_alerts", {
+	seq: bigserial({ mode: "number" }).primaryKey(),
+	tenant: uuid().notNull(),
+	mailbox: uuid().notNull(),
+	validity: text().notNull(),
+	uid: bigint({ mode: "number" }).notNull(),
+	payload: text().notNull(),
+});
 const audit = pgTable("audit", {
 	seq: bigserial({ mode: "number" }).primaryKey(),
 	tenant: uuid().notNull(),
@@ -207,7 +215,36 @@ export function repository(db: PostgresJsDatabase, key: string) {
 					.where(and(eq(table.tenant, tenant), eq(table.id, id)));
 		}
 	}
-	async function change<T>(id: string, fn: (state: State) => T) {
+	async function alerts(
+		tenant: string,
+		mailbox: string,
+		before = Number.MAX_SAFE_INTEGER,
+	) {
+		const result = await db
+			.select()
+			.from(notifications)
+			.where(
+				and(
+					eq(notifications.tenant, tenant),
+					eq(notifications.mailbox, mailbox),
+					lt(notifications.seq, before),
+				),
+			)
+			.orderBy(desc(notifications.seq))
+			.limit(51);
+		const items = result.slice(0, 50).map((r) => ({
+			...open(
+				String(r.payload),
+				[tenant, mailbox, r.validity, r.uid].join(":"),
+			),
+			seq: Number(r.seq),
+		}));
+		return { items, more: result.length > 50 };
+	}
+	async function change<T>(
+		id: string,
+		fn: (state: State, alerts: MailAlert[]) => T,
+	) {
 		return db.transaction(async (tx) => {
 			const [owner] = await tx
 				.select()
@@ -217,8 +254,30 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			if (!owner) throw Error("Administrador ausente");
 			const prev = await read(id, false, tx);
 			const state = structuredClone(prev);
-			const result = fn(state);
+			const notices: MailAlert[] = [];
+			const result = fn(state, notices);
 			await persist(tx, id, prev, state);
+			for (const c of state.contas) {
+				const old = prev.contas.find((x) => x.id === c.id);
+				if (old && (old.email !== c.email || old.host !== c.host))
+					await tx.execute(
+						sql`delete from mail_alerts where tenant=${id} and mailbox=${c.id}`,
+					);
+			}
+			if (notices.length) {
+				await tx
+					.insert(notifications)
+					.values(
+						notices.map((m) => ({
+							tenant: id,
+							mailbox: m.conta,
+							validity: m.uidValidity,
+							uid: m.uid,
+							payload: seal(m, [id, m.conta, m.uidValidity, m.uid].join(":")),
+						})),
+					)
+					.onConflictDoNothing();
+			}
 			return result;
 		});
 	}
@@ -232,6 +291,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	return {
 		schema,
+		alerts,
 		users: panelUsers(db, tenants),
 		create,
 		tenant,
