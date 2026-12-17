@@ -1,6 +1,7 @@
 .env
 segredo-imap
 node_modules/
+/mailbridge-plugin.zip
 
 dados/
 

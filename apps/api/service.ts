@@ -1,4 +1,4 @@
-import { docsPath } from "../web/docs-path";
+import { docsPath, pluginDownload } from "../web/docs-path";
 import { Elysia } from "elysia";
 import type Redis from "ioredis";
 import { z } from "zod";
@@ -78,6 +78,8 @@ export function app(
 						url.pathname === "/" ||
 						/^\/assets\/[\w.-]+\.(js|css)$/.test(url.pathname))
 				) {
+					if (doc === "/mailbridge-plugin.zip")
+						return pluginDownload("apps/web/dist");
 					const file = Bun.file(
 						"apps/web/dist" +
 							(doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),

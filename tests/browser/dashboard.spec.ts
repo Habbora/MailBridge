@@ -48,6 +48,18 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await search.fill("inexistente");
 		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
 		await page.getByRole("button", { name: "Agentes", exact: true }).click();
+		const version = await page.getByText(/^v\d+\.\d+\.\d+/).innerText();
+		const download = page.waitForEvent("download");
+		await page
+			.getByRole("link", { name: `Baixar plugin ${version} (ZIP)` })
+			.click();
+		expect((await download).suggestedFilename()).toBe(
+			`mailbridge-plugin-${version}.zip`,
+		);
+		const direct = await page.request.get(url + "mailbridge-plugin.zip");
+		expect(direct.headers()["content-disposition"]).toContain(
+			`mailbridge-plugin-${version}.zip`,
+		);
 		await page.getByRole("button", { name: "Contas", exact: true }).click();
 		await expect(search).toHaveValue("inexistente");
 		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();

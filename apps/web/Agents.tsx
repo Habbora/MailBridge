@@ -27,15 +27,21 @@ export function Agents({
 					<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
 						<div className="flex-1 basis-52">
 							<b>MailBridge para ChatGPT</b>
+							<span className="ml-2 inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+								v{__PLUGIN_VERSION__}
+							</span>
 							<p className="text-sm text-slate-500">
 								No ChatGPT, clique em Conectar e autorize as caixas no
 								MailBridge.
 							</p>
 						</div>
 						<Button asChild variant="outline">
-							<a href="/mailbridge-plugin.zip" download="mailbridge-plugin.zip">
+							<a
+								href={`/mailbridge-plugin.zip?v=${__PLUGIN_VERSION__}`}
+								download={`mailbridge-plugin-v${__PLUGIN_VERSION__}.zip`}
+							>
 								<Download aria-hidden="true" />
-								Baixar plugin (ZIP)
+								Baixar plugin v{__PLUGIN_VERSION__} (ZIP)
 							</a>
 						</Button>
 					</div>

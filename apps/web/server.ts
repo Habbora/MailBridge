@@ -1,4 +1,4 @@
-import { docsPath } from "./docs-path";
+import { docsPath, pluginDownload } from "./docs-path";
 // Compatibility routes for clients using pre-split URLs.
 const legacy = new Set([
 	"/estado",
@@ -48,6 +48,7 @@ Bun.serve({
 			)
 		)
 			return new Response(null, { status: 404 });
+		if (doc === "/mailbridge-plugin.zip") return pluginDownload("dist");
 		const file = Bun.file(
 			"dist" + (doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),
 		);
