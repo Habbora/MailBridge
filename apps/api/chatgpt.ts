@@ -4,6 +4,7 @@ import type { Repository } from "../../packages/db";
 import { hash, token } from "../../packages/core/crypto";
 import { agente } from "../../packages/core/schemas";
 import { json } from "./http";
+import { z } from "zod";
 
 const client = "mailbridge-chatgpt";
 const callback = "https://chatgpt.com/connector_platform_oauth_redirect";
@@ -13,13 +14,53 @@ const accessTTL = 3600,
 const failure = (error = "invalid_request") => json({ error }, 400);
 const key = (kind: string, value: string) =>
 	"mb:oauth:" + kind + ":" + hash(value);
-type Ticket = { challenge: string; state: string; issuer: string };
-type Grant = { tenant: string; id: string; issuer: string };
+// Public native clients can change their ephemeral port, never the host or path.
+function loopback(value: string) {
+	if (
+		!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):[1-9]\d{0,4}\/[-A-Za-z0-9._~/]*$/.test(
+			value,
+		)
+	)
+		return false;
+	try {
+		return new URL(value).href === value;
+	} catch {
+		return false;
+	}
+}
+const registration = z.object({
+	redirect_uris: z
+		.array(
+			z
+				.string()
+				.max(512)
+				.refine((v) => v === callback || loopback(v)),
+		)
+		.min(1)
+		.max(5),
+	token_endpoint_auth_method: z.literal("none").optional(),
+	response_types: z.array(z.literal("code")).min(1).optional(),
+	grant_types: z
+		.array(z.enum(["authorization_code", "refresh_token"]))
+		.optional(),
+	client_name: z.string().max(100).optional(),
+	scope: z.literal(scope).optional(),
+});
+type Registration = { issuer: string; redirect_uris: string[]; name: string };
+type Ticket = {
+	challenge: string;
+	state: string;
+	issuer: string;
+	clientId: string;
+	redirect: string;
+	name: string;
+};
+type Grant = { tenant: string; id: string; issuer: string; clientId: string };
 type Code = Ticket & {
 	tenant: string;
 	permissions: ReturnType<typeof agente.parse>;
 };
-export function chatGPT(redis: Redis, repo: Repository) {
+export function mcpOAuth(redis: Redis, repo: Repository) {
 	async function read<T>(
 		kind: string,
 		value: string,
@@ -47,21 +88,32 @@ export function chatGPT(redis: Redis, repo: Repository) {
 		const agent = await repo.activeAgent(grant.tenant, grant.id);
 		if (agent) return { tenant: grant.tenant, agent };
 	}
-	async function consent(body: any, tenant: string, issuer: string) {
+	async function consent(
+		body: any,
+		tenant: string,
+		issuer: string,
+		preview = false,
+	) {
 		if (typeof body.ticket !== "string") return failure();
-		const ticket = await read<Ticket>("ticket", body.ticket, true);
-		if (!ticket || ticket.issuer !== issuer)
+		const ticket = await read<Ticket>("ticket", body.ticket, !preview);
+		if (!ticket?.redirect || ticket.issuer !== issuer)
 			return json(
-				{ erro: "Solicitação expirada. Reconecte pelo ChatGPT." },
+				{ erro: "Solicitação expirada. Reconecte pelo aplicativo." },
 				400,
 			);
-		const dest = new URL(callback);
+		const dest = new URL(ticket.redirect);
+		if (preview)
+			return json({
+				name: ticket.name,
+				local: ticket.redirect !== callback,
+				origin: dest.origin,
+			});
 		dest.searchParams.set("iss", issuer);
 		dest.searchParams.set("state", ticket.state);
 		if (body.allow === false) dest.searchParams.set("error", "access_denied");
 		else {
 			if (body.allow !== true) return failure();
-			const permissions = agente.parse({ ...body, nome: "ChatGPT" });
+			const permissions = agente.parse({ ...body, nome: ticket.name });
 			const code: Code = { ...ticket, tenant, permissions };
 			dest.searchParams.set("code", await issue("code", code, 90));
 		}
@@ -70,6 +122,37 @@ export function chatGPT(redis: Redis, repo: Repository) {
 	async function route(req: Request, url: URL, issuer: string) {
 		const resource = issuer + "/mcp";
 		const path = url.pathname;
+		if (path === "/api/oauth/register") {
+			if (
+				req.method !== "POST" ||
+				req.headers.get("content-type")?.split(";")[0] !== "application/json"
+			)
+				return failure();
+			const parsed = registration.safeParse(await req.json().catch(() => null));
+			if (!parsed.success) return failure("invalid_client_metadata");
+			const { redirect_uris, client_name } = parsed.data;
+			const name =
+				client_name
+					?.trim()
+					.replace(/[^\p{L}\p{N} ._-]/gu, "")
+					.slice(0, 48) || "MCP";
+			const client_id = await issue(
+				"client",
+				{ issuer, redirect_uris, name },
+				180 * 86400,
+			);
+			return json(
+				{
+					client_id,
+					redirect_uris,
+					token_endpoint_auth_method: "none",
+					response_types: ["code"],
+					grant_types: ["authorization_code", "refresh_token"],
+					scope,
+				},
+				201,
+			);
+		}
 		if (req.method === "GET") {
 			if (
 				path === "/.well-known/oauth-protected-resource/mcp" ||
@@ -85,6 +168,7 @@ export function chatGPT(redis: Redis, repo: Repository) {
 				return json({
 					issuer,
 					authorization_endpoint: issuer + "/api/oauth/authorize",
+					registration_endpoint: issuer + "/api/oauth/register",
 					token_endpoint: issuer + "/api/oauth/token",
 					authorization_response_iss_parameter_supported: true,
 					response_types_supported: ["code"],
@@ -107,16 +191,31 @@ export function chatGPT(redis: Redis, repo: Repository) {
 			? url.searchParams
 			: new URLSearchParams(await req.text());
 		if (new Set(p.keys()).size !== p.size) return failure();
-		if (p.get("client_id") !== client) return failure("invalid_client");
+		const clientId = p.get("client_id") || "";
+		if (!clientId) return failure("invalid_client");
 		if (p.has("resource") && p.get("resource") !== resource)
 			return failure("invalid_target");
 		if (p.has("scope") && p.get("scope") !== scope)
 			return failure("invalid_scope");
 		if (authorize) {
+			const redirect = p.get("redirect_uri") || "";
+			const registered =
+				clientId === client
+					? { issuer, redirect_uris: [callback], name: "ChatGPT" }
+					: await read<Registration>("client", clientId);
+			if (!registered || registered.issuer !== issuer)
+				return failure("invalid_client");
+			const allowed = registered.redirect_uris.some((uri) => {
+				if (uri === redirect) return true;
+				if (!loopback(uri) || !loopback(redirect)) return false;
+				const a = new URL(uri),
+					b = new URL(redirect);
+				return a.hostname === b.hostname && a.pathname === b.pathname;
+			});
 			const challenge = p.get("code_challenge") || "",
 				state = p.get("state") || "";
 			if (
-				p.get("redirect_uri") !== callback ||
+				!allowed ||
 				p.get("response_type") !== "code" ||
 				p.get("code_challenge_method") !== "S256" ||
 				!/^[A-Za-z0-9_-]{43}$/.test(challenge) ||
@@ -124,11 +223,17 @@ export function chatGPT(redis: Redis, repo: Repository) {
 				state.length > 4096
 			)
 				return failure();
-			const ticket = await issue("ticket", { challenge, state, issuer }, 600);
+			const name =
+				redirect === callback ? "ChatGPT" : "MCP local · " + registered.name;
+			const ticket = await issue(
+				"ticket",
+				{ challenge, state, issuer, redirect, clientId, name },
+				600,
+			);
 			return new Response(null, {
 				status: 303,
 				headers: {
-					Location: issuer + "/?chatgpt=" + ticket,
+					Location: issuer + "/?mcp=" + ticket,
 					"Cache-Control": "no-store",
 					"Referrer-Policy": "no-referrer",
 				},
@@ -141,7 +246,8 @@ export function chatGPT(redis: Redis, repo: Repository) {
 			if (
 				!code ||
 				code.issuer !== issuer ||
-				p.get("redirect_uri") !== callback ||
+				code.clientId !== clientId ||
+				p.get("redirect_uri") !== code.redirect ||
 				!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) ||
 				Buffer.from(hash(verifier), "hex").toString("base64url") !==
 					code.challenge
@@ -159,11 +265,15 @@ export function chatGPT(redis: Redis, repo: Repository) {
 				return true;
 			});
 			if (!added) return failure("invalid_grant");
-			grant = { tenant: code.tenant, id, issuer };
+			grant = { tenant: code.tenant, id, issuer, clientId };
 		} else if (p.get("grant_type") === "refresh_token") {
 			const value = p.get("refresh_token") || "";
 			const previous = await read<Grant>("refresh", value);
-			if (!previous || previous.issuer !== issuer)
+			if (
+				!previous ||
+				previous.issuer !== issuer ||
+				previous.clientId !== clientId
+			)
 				return failure("invalid_grant");
 			if (!(await redis.set(key("used", value), "1", "EX", refreshTTL, "NX"))) {
 				await redis.set(

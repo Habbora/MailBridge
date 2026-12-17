@@ -14,7 +14,7 @@ import {
 	publicOrigin,
 	challenge,
 } from "../../packages/core/origin";
-import { chatGPT } from "./chatgpt";
+import { mcpOAuth } from "./chatgpt";
 import { mailboxes } from "./mailboxes";
 import { adminRoutes } from "./admin";
 import { decisions } from "./decisions";
@@ -28,7 +28,7 @@ export function app(
 	standalone = process.env.MAILBRIDGE_MODE === "api",
 ) {
 	const oauth = fluxo();
-	const chat = chatGPT(redis, repo);
+	const chat = mcpOAuth(redis, repo);
 	const sessions = new Map<string, ReturnType<typeof session>>();
 	const shared = { active: 0 };
 	const common = controle(redis, key, "global");
@@ -94,7 +94,11 @@ export function app(
 				try {
 					if (
 						url.pathname.startsWith("/.well-known/oauth-") ||
-						["/api/oauth/authorize", "/api/oauth/token"].includes(url.pathname)
+						[
+							"/api/oauth/authorize",
+							"/api/oauth/token",
+							"/api/oauth/register",
+						].includes(url.pathname)
 					) {
 						if (!url.pathname.startsWith("/.well-known/"))
 							await common.consumir("oauth", "chatgpt", 300);
@@ -187,6 +191,8 @@ export function app(
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120);
 					if (req.method !== "POST") return json({}, 405);
+					if (browser && path === "/oauth/preview")
+						return await chat.consent(await req.json(), owner.id, issuer, true);
 					if (browser && path === "/oauth/consent")
 						return await chat.consent(await req.json(), owner.id, issuer);
 					if (

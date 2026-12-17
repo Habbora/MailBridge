@@ -2,6 +2,8 @@ import { Button } from "./components/ui/button";
 import type { DashboardState } from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
 import { Download, ShieldCheck } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./lib/api";
 export function Agents({
 	data,
 	controls,
@@ -14,6 +16,18 @@ export function Agents({
 	const { contas, agentes } = data;
 	const { busy, run, agent, remove, notify } = controls;
 	const email = (id: string) => contas.find((c) => c.id === id)?.email;
+	const preview = useQuery<{ name: string; local: boolean; origin: string }>({
+		queryKey: ["oauth", ticket],
+		queryFn: () => api("oauth/preview", { ticket }),
+		enabled: !!ticket,
+		retry: false,
+		refetchOnWindowFocus: false,
+	});
+	if (ticket && !preview.data)
+		return (
+			<p role="status">{preview.error?.message || "Verificando aplicativo…"}</p>
+		);
+	const appName = preview.data?.name;
 	return (
 		<div
 			className={
@@ -77,12 +91,22 @@ export function Agents({
 			>
 				{ticket ? (
 					<>
-						<h2>Conectar ao ChatGPT</h2>
+						<h2>Conectar a {appName}</h2>
+						{preview.data?.local && (
+							<p
+								role="alert"
+								className="rounded-lg bg-amber-50 p-3 text-amber-950"
+							>
+								O nome é informado pelo aplicativo e não foi verificado.
+								Autorize apenas se iniciou o login neste dispositivo. Retorno
+								para {preview.data.origin}.
+							</p>
+						)}
 						<p>
 							Espaço <b>{data.name}</b>
 						</p>
 						<p>
-							O ChatGPT poderá consultar as caixas selecionadas e renovar o
+							O aplicativo poderá consultar as caixas selecionadas e renovar o
 							acesso até você revogá-lo em Agentes. Cada envio exige sua
 							aprovação no painel.
 						</p>
@@ -134,7 +158,7 @@ export function Agents({
 				))}
 				<Button disabled={busy || !contas.length}>
 					<ShieldCheck />
-					{ticket ? "Autorizar ChatGPT" : "Gerar token MCP"}
+					{ticket ? "Autorizar " + appName : "Gerar token MCP"}
 				</Button>
 				{ticket && (
 					<Button

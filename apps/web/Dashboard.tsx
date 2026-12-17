@@ -40,7 +40,7 @@ export function Dashboard({ identity }: { identity: Identity }) {
 		controls;
 	if (!d) return <p>{error?.message || "Carregando…"}</p>;
 	const { contas, agentes, fila, historico, uso } = d;
-	const ticket = new URLSearchParams(location.search).get("chatgpt");
+	const ticket = new URLSearchParams(location.search).get("mcp");
 	if (ticket)
 		return (
 			<main className="mx-auto max-w-xl p-5">
