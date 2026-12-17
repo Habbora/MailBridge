@@ -1,0 +1,21 @@
+services:
+  agente-imap:
+    build: .
+    user: "${LOCAL_UID:?configure LOCAL_UID}:${LOCAL_GID:?configure LOCAL_GID}"
+    environment:
+      IMAP_USER: "${IMAP_USER:?configure IMAP_USER}"
+    volumes:
+      - ./segredo-imap:/run/secrets/imap-password:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    mem_limit: 192m
+    pids_limit: 64
+    logging:
+      driver: local
+      options:
+        max-size: 2m
+        max-file: "2"

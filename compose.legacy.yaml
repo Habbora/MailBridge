@@ -1,0 +1,24 @@
+services:
+  central:
+    build: .
+    entrypoint: ["bun","/app/central.mjs"]
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      MICROSOFT_CLIENT_ID: "${MICROSOFT_CLIENT_ID:-}"
+      MICROSOFT_CLIENT_SECRET: "${MICROSOFT_CLIENT_SECRET:-}"
+      MCP_POR_MINUTO: "${MCP_POR_MINUTO:-60}"
+      IMAP_POR_MINUTO: "${IMAP_POR_MINUTO:-30}"
+      PROPOSTAS_POR_MINUTO: "${PROPOSTAS_POR_MINUTO:-5}"
+      IMAP_SIMULTANEAS: "${IMAP_SIMULTANEAS:-8}"
+      CACHE_SEGUNDOS: "${CACHE_SEGUNDOS:-20}"
+      BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./dados:/app/dados
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

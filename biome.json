@@ -1,0 +1,4 @@
+{
+  "css": {"parser": {"tailwindDirectives": true}},
+  "files": {"includes":["apps/**","packages/**","tests/**","scripts/**","!**/dist/**","!**/node_modules/**"]}
+}

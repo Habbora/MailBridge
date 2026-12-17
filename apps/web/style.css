@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@source "./";
+@layer base {
+	body {
+		@apply bg-slate-50 text-slate-800 text-sm antialiased;
+	}
+	button,
+	select {
+		@apply cursor-pointer;
+	}
+	input:not([type="checkbox"]),
+	select {
+		@apply bg-white border border-slate-300 rounded-lg p-2.5 w-full text-sm font-normal focus:outline-teal-600;
+	}
+	input[type="checkbox"] {
+		@apply accent-teal-700 size-4 shrink-0;
+	}
+	h1 {
+		@apply text-3xl font-bold tracking-tight;
+	}
+	h2 {
+		@apply text-lg font-semibold tracking-tight;
+	}
+	label {
+		@apply flex flex-col gap-1.5 font-medium;
+	}
+	small {
+		@apply text-slate-500 text-xs;
+	}
+	form {
+		@apply flex flex-col gap-4;
+	}
+}
+@layer components {
+	.card {
+		@apply bg-white border border-slate-200 rounded-2xl p-5 shadow-xs min-w-0;
+	}
+	.row {
+		@apply flex gap-3 items-center flex-wrap border-t border-slate-100 py-4 wrap-anywhere;
+	}
+	.check {
+		@apply flex-row items-center font-normal wrap-anywhere;
+	}
+}

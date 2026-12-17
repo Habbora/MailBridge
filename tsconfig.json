@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "skipLibCheck": true,
+    "types": [
+      "bun",
+      "react",
+      "react-dom"
+    ],
+    "strictNullChecks": true, "noImplicitAny": false
+  },
+  "include": [
+    "apps",
+    "packages",
+    "tests"
+  ]
+}

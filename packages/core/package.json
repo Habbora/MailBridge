@@ -1,0 +1,11 @@
+{
+	"name": "@habbora/core",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"nodemailer": "^10.6.7",
+		"imapflow": "2.15.0",
+		"zod": "^4.6.7",
+		"ioredis": "^6.2.0"
+	}
+}

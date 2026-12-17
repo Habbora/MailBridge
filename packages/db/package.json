@@ -1,0 +1,10 @@
+{
+	"name": "@habbora/db",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"postgres": "^4.3.0",
+		"drizzle-orm": "^0.45.4",
+		"@habbora/core": "workspace:*"
+	}
+}

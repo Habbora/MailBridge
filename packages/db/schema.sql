@@ -1,0 +1,19 @@
+CREATE TABLE IF NOT EXISTS tenants(
+ id uuid PRIMARY KEY, name text NOT NULL, admin text UNIQUE NOT NULL, key_check text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mailboxes(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), address text NOT NULL, payload text NOT NULL,
+ UNIQUE(tenant,address)
+);
+CREATE TABLE IF NOT EXISTS agents(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), digest text UNIQUE NOT NULL, payload text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS drafts(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit(
+ seq bigserial PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_tenant ON audit(tenant,seq DESC);
+CREATE INDEX IF NOT EXISTS agents_tenant ON agents(tenant);
+CREATE INDEX IF NOT EXISTS drafts_tenant ON drafts(tenant);

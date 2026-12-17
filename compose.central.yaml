@@ -1,0 +1,62 @@
+services:
+  central:
+    build:
+      context: .
+      dockerfile: Dockerfile.central
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+      MICROSOFT_CLIENT_ID: "${MICROSOFT_CLIENT_ID:-}"
+      MICROSOFT_CLIENT_SECRET: "${MICROSOFT_CLIENT_SECRET:-}"
+      MCP_POR_MINUTO: "${MCP_POR_MINUTO:-60}"
+      IMAP_POR_MINUTO: "${IMAP_POR_MINUTO:-30}"
+      PROPOSTAS_POR_MINUTO: "${PROPOSTAS_POR_MINUTO:-5}"
+      IMAP_SIMULTANEAS: "${IMAP_SIMULTANEAS:-8}"
+      CACHE_SEGUNDOS: "${CACHE_SEGUNDOS:-20}"
+      DATABASE_URL: "postgres://habbora:${POSTGRES_PASSWORD:?execute scripts/config.ts}@postgres:5432/habbora"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?execute scripts/config.ts}@redis:6379"
+      BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:${CENTRAL_PORT:-8787}:8787"
+    volumes:
+      - ${CENTRAL_DATA:-./dados}:/app/dados
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: habbora
+      POSTGRES_USER: habbora
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U habbora -d habbora"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"
+    command: ["sh","-c","exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL",'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+volumes:
+  pg_data:
+  redis_data:
