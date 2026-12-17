@@ -11,6 +11,7 @@ RUN bun install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
 RUN bun --bun run build
 FROM oven/bun:1.4.5
+LABEL org.opencontainers.image.title="MailBridge Frontend"
 WORKDIR /app
 COPY --from=frontend /app/apps/web/dist dist
 COPY apps/web/server.ts ./
