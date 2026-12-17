@@ -3,12 +3,6 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "./lib/api";
 import { useForm } from "react-hook-form";
 import type { DashboardState } from "../../packages/core/models";
-export const hosts = {
-	Umbler: "imap.umbler.com",
-	UOL: "imap.uol.com.br",
-	Gmail: "imap.gmail.com",
-	Outro: "",
-};
 export function useDashboard() {
 	const [key, setKey] = useState(""),
 		[message, notify] = useState("");
@@ -21,16 +15,6 @@ export function useDashboard() {
 		queryKey: ["estado"],
 		queryFn: () => api("estado"),
 		refetchInterval: 60000,
-	});
-	const mail = useForm({
-		defaultValues: {
-			host: hosts.Umbler,
-			email: "",
-			senha: "",
-			smtp: "",
-			porta: "587",
-			provedor: "Umbler",
-		},
 	});
 	const oauth = useForm<{ email: string; provider: string }>();
 	const agent = useForm<{
@@ -50,7 +34,7 @@ export function useDashboard() {
 				setKey(r.chave);
 				agent.reset();
 			}
-			if (v.path === "conta") mail.reset();
+
 			notify(
 				r.total !== undefined
 					? "Conexão confirmada • " + r.total + " mensagens na INBOX"
@@ -62,9 +46,9 @@ export function useDashboard() {
 			void refetch();
 		},
 	});
-	const run = (path: string, data: unknown) => {
+	const run = (path: string, data: unknown, done?: () => void) => {
 		notify("");
-		action.mutate({ path, data });
+		action.mutate({ path, data }, { onSuccess: done });
 	};
 	const busy = action.isPending;
 	const remove = (item: { id: string; email?: string }) => {
@@ -86,7 +70,7 @@ export function useDashboard() {
 		setKey,
 		message,
 		notify,
-		mail,
+
 		oauth,
 		agent,
 		busy,

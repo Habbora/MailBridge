@@ -20,7 +20,8 @@ export function mailboxes(
 						if (r.refresh_token)
 							await change((s) => {
 								const item = s.contas.find((i) => i.id === c.id);
-								if (item) item.refresh_token = r.refresh_token;
+								if (item && item.refresh_token === c.refresh_token)
+									item.refresh_token = r.refresh_token;
 							});
 						return r.access_token;
 					})
@@ -49,8 +50,21 @@ export function mailboxes(
 	async function add(c: Omit<Mailbox, "id">, access_token?: string) {
 		const status = await query({ ...c, access_token }, "status", []);
 		await change((s) => {
-			if (s.contas.some((x) => x.email.toLowerCase() === c.email.toLowerCase()))
+			const existing = s.contas.find(
+				(x) => x.email.toLowerCase() === c.email.toLowerCase(),
+			);
+			if (
+				existing &&
+				(!c.provider || existing.provider !== c.provider || !access_token)
+			)
 				throw Error();
+			if (existing) {
+				Object.assign(existing, c, {
+					monitor: { ...status, ok: true, quando: new Date().toISOString() },
+				});
+				uso.invalidar(existing.id);
+				return;
+			}
 			s.contas.push({
 				...c,
 				id: randomUUID(),
@@ -69,7 +83,13 @@ export function mailboxes(
 			}
 			await change((s) => {
 				const current = s.contas.find((x) => x.id === c.id);
-				if (!current) return;
+				if (
+					!current ||
+					current.email !== c.email ||
+					current.host !== c.host ||
+					current.senha !== c.senha
+				)
+					return;
 				const old = current.monitor;
 				current.monitor = {
 					...old,

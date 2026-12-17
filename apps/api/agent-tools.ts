@@ -55,6 +55,13 @@ export function toolsFor(
 				!state.agentes.some(
 					(a) => a.id === agent.id && a.enviar && a.contas.includes(c.id),
 				) ||
+				!state.contas.some(
+					(item) =>
+						item.id === c.id &&
+						item.email === c.email &&
+						item.host === c.host &&
+						item.smtp === c.smtp,
+				) ||
 				state.fila.length >= 100
 			)
 				throw Error();

@@ -24,3 +24,4 @@ CREATE TABLE IF NOT EXISTS panel_users(
  active boolean NOT NULL DEFAULT true, revision uuid NOT NULL
 );
 CREATE INDEX IF NOT EXISTS panel_users_tenant ON panel_users(tenant);
+ALTER TABLE tenants ADD COLUMN IF NOT EXISTS templates text;

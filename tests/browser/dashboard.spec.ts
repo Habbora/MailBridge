@@ -17,6 +17,22 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await page.getByText("Usar token administrativo").click();
 		await page.getByLabel("Token administrativo").fill(admin);
 		await page.getByText("Entrar", { exact: true }).click();
+		await page.getByRole("button", { name: "Provedores", exact: true }).click();
+		const models = page.getByRole("dialog", { name: "Modelos de provedor" });
+		await models.getByLabel("Nome do provedor").fill("Empresa");
+		await models.getByLabel(/Servidor IMAP/).fill("imap.example.com");
+		await models.getByLabel(/Servidor SMTP/).fill("smtp.example.com");
+		await models.getByLabel(/Porta SMTP/).selectOption("465");
+		await models.getByText("Adicionar provedor").click();
+		await expect(models.getByText("Empresa", { exact: true })).toBeVisible();
+		await models.getByText("Fechar").click();
+		await page
+			.getByRole("combobox", { name: "Provedor", exact: true })
+			.selectOption({ label: "Empresa" });
+		await expect(page.getByLabel(/Servidor SMTP/)).toHaveValue(
+			"smtp.example.com",
+		);
+		await expect(page.getByLabel(/Porta SMTP/)).toHaveValue("465");
 		await page.getByLabel("E-mail", { exact: true }).fill("caixa@example.com");
 		await page.getByLabel("Senha IMAP ou de aplicativo").fill("teste");
 		await page.getByText("Testar IMAP e adicionar").click();
@@ -31,6 +47,14 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await expect(search).toHaveValue("inexistente");
 		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
 		await search.clear();
+		await page.getByRole("button", { name: "Editar", exact: true }).click();
+		const edit = page.getByRole("dialog", { name: "Editar conta" });
+		await expect(edit.getByLabel(/Senha IMAP/)).toHaveValue("");
+		await edit.getByLabel(/Porta SMTP/).selectOption("587");
+		await edit.getByText("Testar IMAP e salvar").click();
+		await expect(edit).toBeHidden();
+		await expect(page.getByText(/SMTP smtp.example.com:587/)).toBeVisible();
+
 		await expect(
 			page.getByText("caixa@example.com", { exact: true }),
 		).toBeVisible();

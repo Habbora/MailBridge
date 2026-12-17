@@ -10,6 +10,7 @@ export const tenants = pgTable("tenants", {
 	name: text().notNull(),
 	admin: text().notNull(),
 	keyCheck: text("key_check").notNull(),
+	templates: text(),
 });
 const fields = () => ({
 	id: uuid().primaryKey(),
@@ -136,7 +137,20 @@ export function repository(db: PostgresJsDatabase, key: string) {
 						.limit(500)
 				).map((r) => open(r.payload, id))
 			: [];
-		return { contas, agentes, fila, historico };
+		const [settings] = await tx
+			.select({ templates: tenants.templates })
+			.from(tenants)
+			.where(eq(tenants.id, id));
+		const modelos = settings?.templates
+			? open(settings.templates, id + ":templates")
+			: undefined;
+		return {
+			contas,
+			agentes,
+			fila,
+			historico,
+			...(modelos ? { modelos } : {}),
+		};
 	}
 	async function persist(
 		tx: Pick<PostgresJsDatabase, "insert" | "delete" | "update">,
@@ -144,6 +158,14 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		prev: State,
 		next: State,
 	) {
+		if (
+			next.modelos &&
+			JSON.stringify(next.modelos) !== JSON.stringify(prev.modelos)
+		)
+			await tx
+				.update(tenants)
+				.set({ templates: seal(next.modelos, tenant + ":templates") })
+				.where(eq(tenants.id, tenant));
 		for (const [table, key] of [
 			[mailboxes, "contas"],
 			[agents, "agentes"],
@@ -160,7 +182,12 @@ export function repository(db: PostgresJsDatabase, key: string) {
 				if (previous)
 					await tx
 						.update(table)
-						.set({ payload })
+						.set({
+							payload,
+							...("email" in v
+								? { address: hash(tenant + v.email.toLowerCase()) }
+								: {}),
+						})
 						.where(and(eq(table.tenant, tenant), eq(table.id, v.id)));
 				else {
 					const row = { tenant, id: v.id, payload };

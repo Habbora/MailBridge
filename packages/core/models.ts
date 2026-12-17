@@ -42,7 +42,15 @@ export interface Audit {
 	conta?: string;
 	ok: boolean;
 }
+export type ProviderTemplate = {
+	id: string;
+	nome: string;
+	host: string;
+	smtp: string;
+	porta: number;
+};
 export type State = {
+	modelos?: ProviderTemplate[];
 	contas: Mailbox[];
 	agentes: Agent[];
 	fila: Draft[];
@@ -65,6 +73,7 @@ export interface Usage {
 	};
 }
 export interface DashboardState {
+	modelos: ProviderTemplate[];
 	name: string;
 	uso: Usage;
 	oauth: string[];
