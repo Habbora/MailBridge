@@ -14,6 +14,7 @@ test("administrar contas, agente e permissões no navegador", async ({
 			(await lines[Symbol.asyncIterator]().next()).value!,
 		);
 		await page.goto(url);
+		await page.getByText("Usar token administrativo").click();
 		await page.getByLabel("Token administrativo").fill(admin);
 		await page.getByText("Entrar", { exact: true }).click();
 		await page.getByLabel("E-mail", { exact: true }).fill("caixa@example.com");
@@ -49,7 +50,25 @@ test("administrar contas, agente e permissões no navegador", async ({
 			await page.evaluate(() => document.body.scrollWidth),
 		).toBeLessThanOrEqual(390);
 		await page.getByText("Sair", { exact: true }).click();
-		await expect(page.getByLabel("Token administrativo")).toBeVisible();
+		await expect(page.getByLabel("E-mail ou usuário")).toBeVisible();
+		await page.getByText("Usar token administrativo").click();
+		await page.getByLabel("Token administrativo").fill(admin);
+		await page.getByText("Entrar", { exact: true }).click();
+		await page.getByRole("button", { name: "Usuários" }).click();
+		await page.getByLabel("E-mail do usuário").fill("operator@example.com");
+		await page.getByLabel("Nova senha").fill("example-test-password");
+		await page.getByText("Criar usuário").click();
+		await expect(page.getByText("operator@example.com")).toBeVisible();
+		await page.getByText("Sair", { exact: true }).click();
+		await page.getByLabel("E-mail ou usuário").fill("operator@example.com");
+		await page
+			.getByLabel("Senha", { exact: true })
+			.fill("example-test-password");
+		await page.getByText("Entrar", { exact: true }).click();
+		await expect(
+			page.getByRole("button", { name: "Minha conta" }),
+		).toBeVisible();
+		await expect(page.getByRole("button", { name: "Usuários" })).toHaveCount(0);
 	} finally {
 		child.kill();
 	}

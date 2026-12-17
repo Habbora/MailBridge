@@ -5,46 +5,88 @@ import { api } from "./lib/api";
 import { logo } from "./Logo";
 import { Dashboard } from "./Dashboard";
 import { Button } from "./components/ui/button";
-import { useForm } from "react-hook-form";
+import type { Identity } from "./Users";
 export function App() {
 	const client = useQueryClient();
-	const [token, setToken] = useState("");
-	const login = useForm<{ token: string }>();
+	const [identity, setIdentity] = useState<Identity>();
+	const [legacy, setLegacy] = useState(false);
 	const auth = useMutation({
-		mutationFn: async ({ token }: { token: string }) => {
-			const key = token.trim();
-			client.setQueryData(["estado"], await api(key, "estado"));
-			login.reset();
-			setToken(key);
+		mutationFn: async (form: FormData) => {
+			const identity: Identity = legacy
+				? { session: String(form.get("token")).trim(), role: "admin" }
+				: await api("", "login", Object.fromEntries(form));
+			client.setQueryData(["estado"], await api(identity.session, "estado"));
+			return identity;
 		},
+		onSuccess: setIdentity,
 	});
-	if (token) return <Dashboard token={token} />;
+	if (identity) return <Dashboard identity={identity} />;
 	return (
 		<main className="min-h-screen grid place-items-center p-5 bg-slate-100">
 			<form
 				className="card max-w-md w-full p-8 gap-6"
-				onSubmit={login.handleSubmit((v) => auth.mutate(v))}
+				onSubmit={(e) => {
+					e.preventDefault();
+					auth.mutate(new FormData(e.currentTarget));
+				}}
 			>
 				{logo}
 				<div>
 					<h1>Central de e-mails</h1>
 					<p className="mt-2 text-slate-500">
-						Use o token do seu espaço para gerenciar caixas e agentes.
+						{legacy
+							? "Use o token administrativo do espaço."
+							: "Entre com sua conta do MailBridge."}
 					</p>
 				</div>
-				<label>
-					Token administrativo
-					<input
-						type="password"
-						required
-						autoComplete="current-password"
-						{...login.register("token")}
-					/>
-				</label>
+				{legacy ? (
+					<label key="token">
+						Token administrativo
+						<input type="password" name="token" required autoComplete="off" />
+					</label>
+				) : (
+					<>
+						<label>
+							E-mail ou usuário
+							<input
+								type="text"
+								name="email"
+								required
+								autoComplete="username"
+							/>
+						</label>
+						<label>
+							Senha
+							<input
+								name="password"
+								type="password"
+								required
+								autoComplete="current-password"
+							/>
+						</label>
+					</>
+				)}
 				{auth.error && <p role="alert">{auth.error.message}</p>}
 				<Button disabled={auth.isPending}>
 					Entrar <ArrowRight />
 				</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					onClick={() => {
+						auth.reset();
+						setLegacy(!legacy);
+					}}
+					disabled={auth.isPending}
+				>
+					{legacy ? "Usar e-mail e senha" : "Usar token administrativo"}
+				</Button>
+				{!legacy && (
+					<small>
+						Esqueceu a senha? Solicite uma redefinição ao administrador do
+						espaço.
+					</small>
+				)}
 			</form>
 		</main>
 	);

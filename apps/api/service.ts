@@ -7,6 +7,7 @@ import { fluxo, enviar } from "../../packages/core/providers";
 import { consultar } from "../../packages/core/mail";
 import { toolsFor } from "./agent-tools";
 import { json } from "./http";
+import { panelAuth } from "./users";
 import { acceptsOrigin } from "../../packages/core/origin";
 import { mailboxes } from "./mailboxes";
 import { adminRoutes } from "./admin";
@@ -24,6 +25,7 @@ export function app(
 	const sessions = new Map<string, ReturnType<typeof session>>();
 	const shared = { active: 0 };
 	const common = controle(redis, key, "global");
+	const panel = panelAuth(repo, redis, common);
 	function session(tenant: string) {
 		const uso = controle(redis, key, tenant, process.env, Date.now, shared);
 		const ctx = { tenant, repo, uso };
@@ -134,16 +136,21 @@ export function app(
 						const { mcp } = await import("../mcp");
 						return await mcp(req, permissions, execute);
 					}
-					const owner = await repo.tenant(bearer);
+					const path = url.pathname.replace(/^\/api\//, "/");
+					if (path === "/login" && req.method === "POST")
+						return await panel.login(await req.json());
+					const owner = await panel.identify(bearer);
 					if (!owner) return await negar();
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120);
 					if (req.method !== "POST") return json({}, 405);
-					return await ctx.admin(
-						url.pathname.replace(/^\/api\//, "/"),
-						await req.json(),
-						owner.name,
-					);
+					if (
+						path.startsWith("/usuarios") ||
+						path === "/senha" ||
+						path === "/logout"
+					)
+						return await panel.manage(owner, path, await req.json(), bearer);
+					return await ctx.admin(path, await req.json(), owner.name);
 				} catch (e) {
 					if (e instanceof Limite)
 						return Response.json(

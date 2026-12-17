@@ -1,10 +1,11 @@
+import { panelUsers } from "./users";
 import { sql, eq, and, desc, inArray } from "drizzle-orm";
 import type { Agent, Mailbox } from "../core/models";
 import { pgTable, uuid, text, bigserial } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { hash, vault } from "../core/crypto";
 import { randomUUID } from "node:crypto";
-const tenants = pgTable("tenants", {
+export const tenants = pgTable("tenants", {
 	id: uuid().primaryKey(),
 	name: text().notNull(),
 	admin: text().notNull(),
@@ -204,6 +205,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	return {
 		schema,
+		users: panelUsers(db, tenants),
 		create,
 		tenant,
 		tenantByDigest,

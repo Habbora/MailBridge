@@ -17,3 +17,10 @@ CREATE TABLE IF NOT EXISTS audit(
 CREATE INDEX IF NOT EXISTS audit_tenant ON audit(tenant,seq DESC);
 CREATE INDEX IF NOT EXISTS agents_tenant ON agents(tenant);
 CREATE INDEX IF NOT EXISTS drafts_tenant ON drafts(tenant);
+CREATE TABLE IF NOT EXISTS panel_users(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id),
+ email text UNIQUE NOT NULL, password text NOT NULL,
+ role text NOT NULL CHECK(role IN ('admin','operator')),
+ active boolean NOT NULL DEFAULT true, revision uuid NOT NULL
+);
+CREATE INDEX IF NOT EXISTS panel_users_tenant ON panel_users(tenant);

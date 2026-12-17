@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+	UsersRound,
 	Inbox,
 	Bot,
 	Send,
@@ -12,14 +13,24 @@ import {
 import { useDashboard } from "./useDashboard";
 import { logo } from "./Logo";
 import { Button } from "./components/ui/button";
-const tabs = ["Contas", "Agentes", "Aprovações", "Atividade", "Uso e limites"];
-const icons = [Inbox, Bot, Send, Activity, Server];
+import { Users, type Identity } from "./Users";
+import { api } from "./lib/api";
+const tabs = [
+	"Contas",
+	"Agentes",
+	"Aprovações",
+	"Atividade",
+	"Uso e limites",
+	"Usuários",
+];
+const icons = [Inbox, Bot, Send, Activity, Server, UsersRound];
 import { Accounts } from "./Accounts";
 import { Agents } from "./Agents";
 import { Approvals } from "./Approvals";
 import { History } from "./History";
 import { Usage } from "./Usage";
-export function Dashboard({ token }: { token: string }) {
+export function Dashboard({ identity }: { identity: Identity }) {
+	const token = identity.session;
 	const [tab, select] = useState(0);
 	const [search, setSearch] = useState("");
 	const controls = useDashboard(token);
@@ -60,7 +71,7 @@ export function Dashboard({ token }: { token: string }) {
 								}}
 							>
 								<Icon size={18} />
-								{t}
+								{i === 5 && identity.role === "operator" ? "Minha conta" : t}
 								{i === 2 && fila.length > 0 && (
 									<b className="ml-auto">{fila.length}</b>
 								)}
@@ -70,7 +81,13 @@ export function Dashboard({ token }: { token: string }) {
 				</nav>
 				<button
 					className="flex gap-3 mt-auto text-slate-300"
-					onClick={() => location.reload()}
+					onClick={async () => {
+						try {
+							await api(token, "logout");
+						} finally {
+							location.reload();
+						}
+					}}
 				>
 					<LogOut size={18} /> Sair
 				</button>
@@ -79,7 +96,11 @@ export function Dashboard({ token }: { token: string }) {
 				<header className="flex justify-between gap-4 items-center flex-wrap">
 					<div>
 						<small>Central de e-mails / {d.name}</small>
-						<h1 className="mt-1">{tabs[tab]}</h1>
+						<h1 className="mt-1">
+							{tab === 5 && identity.role === "operator"
+								? "Minha conta"
+								: tabs[tab]}
+						</h1>
 					</div>
 					<Button
 						variant="outline"
@@ -129,6 +150,7 @@ export function Dashboard({ token }: { token: string }) {
 				{tab === 1 && <Agents data={d} controls={controls} />}
 				{tab === 2 && <Approvals data={d} controls={controls} />}
 				{tab === 3 && <History historico={historico} />}
+				{tab === 5 && <Users identity={identity} />}
 				{tab === 4 && <Usage uso={uso} />}
 				{key && (
 					<div

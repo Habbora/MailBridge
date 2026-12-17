@@ -8,6 +8,8 @@ export async function api(token: string, path: string, data: unknown = {}) {
 		body: JSON.stringify(data),
 	});
 	const result = await response.json();
+	if (response.status === 401 && token.startsWith("mbs_") && path !== "senha")
+		location.reload();
 	if (!response.ok) throw Error(result.erro || "Token inválido.");
 	return result;
 }
