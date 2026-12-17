@@ -5,7 +5,7 @@ import { repository } from "../packages/db";
 import { app } from "../apps/api/service";
 import { token } from "../packages/core/crypto";
 import type { MailBackend } from "../apps/api/context";
-export async function fixture(backend?: MailBackend) {
+export async function fixture(backend?: MailBackend, standalone = false) {
 	const pg = new PGlite();
 	const key = token();
 	const repo = repository(drizzle(pg) as any, key);
@@ -33,6 +33,7 @@ export async function fixture(backend?: MailBackend) {
 		async (_c, d) => {
 			enviados.push(d);
 		},
+		standalone,
 	);
 	api.listen({ port: 0, hostname: "127.0.0.1" });
 	const url = new URL("http://127.0.0.1:" + api.server!.port);

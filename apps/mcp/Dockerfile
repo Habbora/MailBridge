@@ -1,0 +1,15 @@
+FROM oven/bun:1.4.5 AS base
+WORKDIR /app
+COPY package.json bun.lock ./
+COPY apps/api/package.json apps/api/
+COPY apps/mcp/package.json apps/mcp/
+COPY apps/web/package.json apps/web/
+COPY packages/core/package.json packages/core/
+COPY packages/db/package.json packages/db/
+RUN bun install --production --frozen-lockfile --ignore-scripts
+ENV PORT=3000 BIND=0.0.0.0
+EXPOSE 3000
+COPY apps/mcp apps/mcp
+COPY packages/core/origin.ts packages/core/tools.ts packages/core/
+USER bun
+CMD ["bun","apps/mcp/server.ts"]

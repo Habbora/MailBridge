@@ -1,5 +1,5 @@
 export async function api(token: string, path: string, data: unknown = {}) {
-	const response = await fetch("/" + path, {
+	const response = await fetch("/api/" + path, {
 		method: "POST",
 		headers: {
 			Authorization: "Bearer " + token,

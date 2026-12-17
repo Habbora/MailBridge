@@ -5,7 +5,7 @@ import type { Repository } from "../../packages/db";
 import { controle, Limite } from "../../packages/core/control";
 import { fluxo, enviar } from "../../packages/core/providers";
 import { consultar } from "../../packages/core/mail";
-import { mcp } from "../mcp";
+import { toolsFor } from "./agent-tools";
 import { json } from "./http";
 import { acceptsOrigin } from "../../packages/core/origin";
 import { mailboxes } from "./mailboxes";
@@ -18,6 +18,7 @@ export function app(
 	key: string,
 	backend: MailBackend = consultar,
 	send: Sender = enviar,
+	standalone = process.env.MAILBRIDGE_MODE === "api",
 ) {
 	const oauth = fluxo();
 	const sessions = new Map<string, ReturnType<typeof session>>();
@@ -52,8 +53,15 @@ export function app(
 			async ({ request: req, server }) => {
 				const url = new URL(req.url);
 				const origin = req.headers.get("origin");
-				if (!acceptsOrigin(url, origin)) return json({}, 403);
+				const internal =
+					standalone &&
+					url.pathname === "/internal/agent" &&
+					req.method === "POST" &&
+					!origin;
+				if (url.pathname === "/healthz") return new Response("ok");
+				if (!internal && !acceptsOrigin(url, origin)) return json({}, 403);
 				if (
+					!standalone &&
 					req.method === "GET" &&
 					(url.pathname === "/" ||
 						/^\/assets\/[\w.-]+\.(js|css)$/.test(url.pathname))
@@ -96,11 +104,21 @@ export function app(
 						);
 						return json({}, 401);
 					};
-					if (url.pathname === "/mcp") {
+					if (internal || (!standalone && url.pathname === "/mcp")) {
 						const identity = await repo.agent(bearer);
 						if (!identity) return await negar();
 						const { agent, tenant } = identity;
 						const { uso, query } = get(tenant);
+						const { permissions, execute } = toolsFor(
+							agent,
+							{ repo, tenant, uso },
+							query,
+						);
+						const body = internal ? await req.json() : null;
+						if (internal && body?.name !== undefined)
+							return json(
+								await execute(z.string().max(48).parse(body.name), body.args),
+							);
 						await uso.consumir(
 							"http",
 							agent.id,
@@ -112,14 +130,20 @@ export function app(
 								status: 405,
 								headers: { Allow: "POST" },
 							});
-						return await mcp(req, agent, repo, tenant, uso, query);
+						if (internal) return json(permissions);
+						const { mcp } = await import("../mcp");
+						return await mcp(req, permissions, execute);
 					}
 					const owner = await repo.tenant(bearer);
 					if (!owner) return await negar();
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120);
 					if (req.method !== "POST") return json({}, 405);
-					return await ctx.admin(url.pathname, await req.json(), owner.name);
+					return await ctx.admin(
+						url.pathname.replace(/^\/api\//, "/"),
+						await req.json(),
+						owner.name,
+					);
 				} catch (e) {
 					if (e instanceof Limite)
 						return Response.json(

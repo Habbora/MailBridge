@@ -44,7 +44,21 @@ Guarde o token exibido uma vez e entre com ele no mesmo painel. Cada espaço tem
 | packages/core | Tipos compartilhados, Zod, IMAP, SMTP, criptografia, cotas e cache Redis |
 | packages/db | Drizzle, PostgreSQL, esquema SQL idempotente e importação do cofre |
 
-A API e o MCP rodam juntos em um processo Bun. PostgreSQL e Redis ficam na rede privada do Compose. Para executar a API fora do Docker, forneça DATABASE_URL e REDIS_URL de serviços próprios, rode `bun install --frozen-lockfile --ignore-scripts`, `bun run build` e `bun run start`. Para criar um espaço nesse modo use `bun run tenant "Equipe B"`.
+### Produção com serviços independentes no Dokploy
+
+Crie três aplicações ligadas ao GitHub, branch `main`, build path `/` e contexto Docker `.`. Use o Traefik com HTTPS no mesmo domínio, sem remover os prefixos. Todas escutam na porta interna 3000.
+
+| Aplicação | Dockerfile | Caminho | Alterações monitoradas |
+| --- | --- | --- | --- |
+| Frontend | `apps/web/Dockerfile` | `/` | `apps/web/**` |
+| Backend | `apps/api/Dockerfile` | `/api` | `apps/api/**`, `packages/**` |
+| MCP | `apps/mcp/Dockerfile` | `/mcp` | `apps/mcp/**`, `packages/core/tools.ts`, `packages/core/origin.ts` |
+
+Monitore também `package.json`, `bun.lock` e os manifestos dos workspaces usados no build. Configure `PUBLIC_ORIGIN` com a origem HTTPS sem barra final nas três aplicações. Frontend e MCP usam `API_URL` com o endereço HTTP interno do backend na rede do Dokploy. Mantenha as rotas `/internal/` fora do roteamento público. O frontend encaminha as rotas antigas e o callback OAuth. O MCP valida as ferramentas disponíveis com a API a cada requisição.
+
+Somente o backend recebe `DATABASE_URL`, `REDIS_URL`, `MAILBRIDGE_ADMIN_HASH`, credenciais OAuth e o volume persistente `/app/dados`. Preserve o volume e o hash nas atualizações. Mantenha uma réplica do monitor. PostgreSQL e Redis são serviços persistentes separados.
+
+No modo local integrado, a API e o MCP rodam juntos em um processo Bun. Para executar a API fora do Docker, forneça DATABASE_URL e REDIS_URL de serviços próprios, rode `bun install --frozen-lockfile --ignore-scripts`, `bun run build` e `bun run start`. Para criar um espaço nesse modo use `bun run tenant "Equipe B"`.
 
 Antes da primeira migração, pare a central antiga e preserve uma cópia privada de `dados` e `.env`. O script de configuração acrescenta senhas aleatórias de PostgreSQL e Redis se ausentes. Com banco vazio, a aplicação lê `dados/base.enc`, caso exista, valida a chave e importa o espaço Principal em uma transação. O arquivo original permanece inalterado. Após o primeiro cadastro no banco não há reimportação nem sincronização com a base anterior. Confira contagens e permissões antes de usar caixas reais. O monitor original da Umbler continua independente.
 
