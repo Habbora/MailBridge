@@ -1,0 +1,90 @@
+import { randomUUID } from "node:crypto";
+import { Limite } from "../../packages/core/control";
+import { renovar } from "../../packages/core/providers";
+import type { TenantContext, MailBackend, AccountInput } from "./context";
+import type { Mailbox } from "../../packages/core/models";
+export function mailboxes(
+	{ repo, tenant, uso }: TenantContext,
+	backend: MailBackend,
+) {
+	const tokens = new Map<string, Promise<string>>();
+	const change = <T>(fn: (s: import("../../packages/db").State) => T) =>
+		repo.change(tenant, fn);
+	async function credencial(c: AccountInput) {
+		if (!c.provider || !c.id) return c;
+		if (!tokens.has(c.id))
+			tokens.set(
+				c.id,
+				renovar(c)
+					.then(async (r) => {
+						if (r.refresh_token)
+							await change((s) => {
+								const item = s.contas.find((i) => i.id === c.id);
+								if (item) item.refresh_token = r.refresh_token;
+							});
+						return r.access_token;
+					})
+					.finally(() => tokens.delete(c.id!)),
+			);
+		return { ...c, access_token: await tokens.get(c.id) };
+	}
+	async function query(
+		c: AccountInput,
+		op: string,
+		args: unknown[],
+		cache = false,
+	) {
+		return uso.consultar(
+			c.id,
+			op,
+			args,
+			async () => {
+				const dados = await backend(await credencial(c), op, args);
+				if (c.id && !cache && op === "status") uso.invalidar(c.id);
+				return dados;
+			},
+			cache,
+		);
+	}
+	async function add(c: Omit<Mailbox, "id">, access_token?: string) {
+		const status = await query({ ...c, access_token }, "status", []);
+		await change((s) => {
+			if (s.contas.some((x) => x.email.toLowerCase() === c.email.toLowerCase()))
+				throw Error();
+			s.contas.push({
+				...c,
+				id: randomUUID(),
+				monitor: { ...status, ok: true, quando: new Date().toISOString() },
+			});
+		});
+		return status;
+	}
+	async function monitor() {
+		for (const c of (await repo.read(tenant)).contas) {
+			let status;
+			try {
+				status = await query(c, "status", []);
+			} catch (e) {
+				if (e instanceof Limite) continue;
+			}
+			await change((s) => {
+				const current = s.contas.find((x) => x.id === c.id);
+				if (!current) return;
+				const old = current.monitor;
+				current.monitor = {
+					...old,
+					...status,
+					quando: new Date().toISOString(),
+					ok: !!status,
+					novos: !!(
+						old &&
+						status &&
+						old.uidValidity === status.uidValidity &&
+						status.uidNext > old.uidNext
+					),
+				};
+			});
+		}
+	}
+	return { credencial, query, monitor, add };
+}

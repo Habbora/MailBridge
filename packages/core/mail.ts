@@ -1,24 +1,5 @@
 import { ImapFlow } from "imapflow";
-import { z } from "zod";
-const id = z.uuid();
-export const conta = z.object({
-	email: z.email(),
-	host: z.hostname().refine((h) => h.includes(".")),
-	smtp: z.union([z.hostname(), z.literal("")]).optional(),
-	porta: z.coerce
-		.number()
-		.refine((n) => [465, 587].includes(n))
-		.default(587),
-	senha: z.string().min(1).max(2048),
-});
-export const agente = z.object({
-	nome: z.string().trim().min(1).max(80),
-	contas: z.array(id).min(1),
-	ler: z.boolean(),
-	anexos: z.boolean().default(false),
-	enviar: z.boolean().default(false),
-});
-
+import { attachments, readText, address } from "./message";
 export async function consultar(
 	{ host, email, senha, access_token }: any,
 	op,
@@ -126,7 +107,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 					mensagens: rows.reverse().map((m) => ({
 						uid: m.uid,
 						recebido: m.internalDate,
-						de: endereco(m.envelope?.from),
+						de: address(m.envelope?.from),
 						assunto: m.envelope?.subject?.slice(0, 200),
 					})),
 				};
@@ -142,7 +123,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 					mensagens: rows.reverse().map((m) => ({
 						uid: m.uid,
 						recebido: m.internalDate,
-						de: endereco(m.envelope?.from),
+						de: address(m.envelope?.from),
 						assunto: m.envelope?.subject?.slice(0, 200),
 					})),
 				};
@@ -164,71 +145,9 @@ export async function lerCaixa(client, action, args: any[] = []) {
 					referencia: e.messageId,
 				};
 			}
-			if (action === "anexos" || action === "baixar") {
-				const arquivos: any[] = [];
-				function visitar(n) {
-					if (!n) return;
-					const nome = n.dispositionParameters?.filename || n.parameters?.name;
-					if (n.disposition === "attachment" || nome) {
-						arquivos.push({
-							parte: n.part || "1",
-							nome: nome || "anexo",
-							tipo: n.type,
-							bytesMime: n.size,
-						});
-					} else n.childNodes?.forEach(visitar);
-				}
-				visitar(msg.bodyStructure);
-				if (action === "anexos") return arquivos;
-				const arquivo = arquivos.find((a) => a.parte === args[2]);
-				if (!arquivo) throw Error("anexo ausente");
-				const max = 2 * 1024 * 1024;
-				const { content } = await client.download(msg.uid, arquivo.parte, {
-					uid: true,
-					maxBytes: max + 1,
-					decodeText: false,
-				});
-				const chunks: Buffer[] = [];
-				let size = 0;
-				for await (const chunk of content) {
-					size += chunk.length;
-					if (size > max) throw Error("anexo excede 2 MiB");
-					chunks.push(Buffer.from(chunk));
-				}
-				return { ...arquivo, base64: Buffer.concat(chunks).toString("base64") };
-			}
-			const part = parteTexto(msg.bodyStructure);
-			const base = {
-				uid: msg.uid,
-				de: endereco(msg.envelope?.from),
-				assunto: msg.envelope?.subject?.slice(0, 200),
-			};
-			if (!part)
-				return {
-					...base,
-					trecho: null,
-					motivo:
-						"mensagem sem corpo text/plain disponível; HTML e anexos não foram lidos",
-				};
-			const result = await client.download(msg.uid, part.part || "1", {
-				uid: true,
-				maxBytes: CAP,
-				decodeText: true,
-			});
-			if (!result.content) return { ...base, trecho: null };
-			const chunks: Buffer[] = [];
-			let bytes = 0;
-			for await (const chunk of result.content) {
-				const b = Buffer.from(chunk);
-				chunks.push(b.subarray(0, CAP - bytes));
-				bytes += Math.min(b.length, CAP - bytes);
-				if (bytes === CAP) break;
-			}
-			return {
-				...base,
-				trecho: Buffer.concat(chunks).toString("utf8"),
-				truncado: bytes === CAP,
-			};
+			if (action === "anexos" || action === "baixar")
+				return await attachments(client, msg, action, args[2]);
+			return await readText(client, msg);
 		} finally {
 			lock.release();
 		}

@@ -42,6 +42,7 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 			contas: [a, b],
 		} = await (await post("estado")).json();
 		assert(!a.senha);
+		assert.equal((await post("teste", { id: a.id })).status, 200);
 		assert.equal(
 			(
 				await post(

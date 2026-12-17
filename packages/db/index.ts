@@ -1,4 +1,5 @@
-import { sql, eq, and, desc } from "drizzle-orm";
+import { sql, eq, and, desc, inArray } from "drizzle-orm";
+import type { Agent, Mailbox } from "../core/models";
 import { pgTable, uuid, text, bigserial } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { hash, vault } from "../core/crypto";
@@ -76,6 +77,33 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			for (const h of [...(legacy?.historico ?? [])].slice(0, 500).reverse())
 				await tx.insert(audit).values({ tenant: id, payload: seal(h, id) });
 		});
+	}
+	async function activeAgent(
+		tenant: string,
+		id: string,
+	): Promise<Agent | undefined> {
+		const [row] = await db
+			.select()
+			.from(agents)
+			.where(and(eq(agents.tenant, tenant), eq(agents.id, id)));
+		return row ? open(row.payload, tenant + row.id) : undefined;
+	}
+	async function authorizedMailboxes(
+		tenant: string,
+		agentId: string,
+		requested?: string,
+	): Promise<Mailbox[]> {
+		const agent = await activeAgent(tenant, agentId);
+		if (!agent) return [];
+		const allowed = agent.contas.filter(
+			(id) => requested === undefined || id === requested,
+		);
+		if (!allowed.length) return [];
+		const rows = await db
+			.select()
+			.from(mailboxes)
+			.where(and(eq(mailboxes.tenant, tenant), inArray(mailboxes.id, allowed)));
+		return rows.map((row) => open(row.payload, tenant + row.id));
 	}
 	async function read(
 		id: string,
@@ -175,6 +203,8 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		create,
 		tenant,
 		agent,
+		activeAgent,
+		authorizedMailboxes,
 		read,
 		change,
 		log,

@@ -4,7 +4,8 @@ import Redis from "ioredis-mock";
 import { repository } from "../packages/db";
 import { app } from "../apps/api/service";
 import { token } from "../packages/core/crypto";
-export async function fixture() {
+import type { MailBackend } from "../apps/api/context";
+export async function fixture(backend?: MailBackend) {
 	const pg = new PGlite();
 	const key = token();
 	const repo = repository(drizzle(pg) as any, key);
@@ -20,15 +21,18 @@ export async function fixture() {
 		repo,
 		redis,
 		key,
-		async (c, op) =>
-			op === "resposta"
-				? {
-						para: "autor@example.com",
-						assunto: "Re: Teste",
-						referencia: "<1@example.com>",
-					}
-				: { total: 3, uidValidity: "1", uidNext: 4 },
-		async (c, d) => enviados.push(d),
+		backend ??
+			(async (c, op) =>
+				op === "resposta"
+					? {
+							para: "autor@example.com",
+							assunto: "Re: Teste",
+							referencia: "<1@example.com>",
+						}
+					: { total: 3, uidValidity: "1", uidNext: 4 }),
+		async (_c, d) => {
+			enviados.push(d);
+		},
 	);
 	api.listen({ port: 0, hostname: "127.0.0.1" });
 	const url = new URL("http://127.0.0.1:" + api.server!.port);

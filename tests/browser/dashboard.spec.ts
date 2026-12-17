@@ -22,6 +22,17 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await expect(
 			page.getByText("caixa@example.com", { exact: true }),
 		).toBeVisible();
+		const search = page.getByLabel("Buscar contas");
+		await search.fill("inexistente");
+		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
+		await page.getByRole("button", { name: "Agentes", exact: true }).click();
+		await page.getByRole("button", { name: "Contas", exact: true }).click();
+		await expect(search).toHaveValue("inexistente");
+		await expect(page.getByText("Nenhuma conta encontrada.")).toBeVisible();
+		await search.clear();
+		await expect(
+			page.getByText("caixa@example.com", { exact: true }),
+		).toBeVisible();
 		await page.getByRole("button", { name: "Agentes", exact: true }).click();
 		await page.getByLabel("Nome do agente").fill("Financeiro");
 		await page.getByLabel("caixa@example.com").check();
