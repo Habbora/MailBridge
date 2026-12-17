@@ -9,7 +9,7 @@ export const hosts = {
 	Gmail: "imap.gmail.com",
 	Outro: "",
 };
-export function useDashboard(token: string) {
+export function useDashboard() {
 	const [key, setKey] = useState(""),
 		[message, notify] = useState("");
 	const {
@@ -19,7 +19,7 @@ export function useDashboard(token: string) {
 		error,
 	} = useQuery<DashboardState>({
 		queryKey: ["estado"],
-		queryFn: () => api(token, "estado"),
+		queryFn: () => api("estado"),
 		refetchInterval: 60000,
 	});
 	const mail = useForm({
@@ -44,7 +44,7 @@ export function useDashboard(token: string) {
 	});
 	const action = useMutation({
 		mutationFn: async ({ path, data }: { path: string; data: unknown }) =>
-			api(token, path, data),
+			api(path, data),
 		onSuccess: (r, v) => {
 			if (v.path === "agente") {
 				setKey(r.chave);

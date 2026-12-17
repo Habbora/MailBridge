@@ -3,11 +3,9 @@ import { Plus } from "lucide-react";
 import { api } from "./lib/api";
 import { hosts, type Controls } from "./useDashboard";
 export function Connect({
-	token,
 	controls,
 	providers,
 }: {
-	token: string;
 	controls: Controls;
 	providers: string[];
 }) {
@@ -71,7 +69,7 @@ export function Connect({
 					if (!w) return notify("Permita a abertura de uma nova aba.");
 					w.opener = null;
 					try {
-						w.location = (await api(token, "oauth", v)).url;
+						w.location = (await api("oauth", v)).url;
 						notify("Após autorizar, clique em Atualizar.");
 					} catch {
 						w.close();

@@ -30,10 +30,9 @@ import { Approvals } from "./Approvals";
 import { History } from "./History";
 import { Usage } from "./Usage";
 export function Dashboard({ identity }: { identity: Identity }) {
-	const token = identity.session;
 	const [tab, select] = useState(0);
 	const [search, setSearch] = useState("");
-	const controls = useDashboard(token);
+	const controls = useDashboard();
 	const { d, error, notify, message, isFetching, refetch, key, setKey } =
 		controls;
 	if (!d) return <p>{error?.message || "Carregando…"}</p>;
@@ -83,7 +82,7 @@ export function Dashboard({ identity }: { identity: Identity }) {
 					className="flex gap-3 mt-auto text-slate-300"
 					onClick={async () => {
 						try {
-							await api(token, "logout");
+							await api("logout");
 						} finally {
 							location.reload();
 						}
@@ -140,7 +139,6 @@ export function Dashboard({ identity }: { identity: Identity }) {
 				)}
 				{tab === 0 && (
 					<Accounts
-						token={token}
 						data={d}
 						controls={controls}
 						search={search}

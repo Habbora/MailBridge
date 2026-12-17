@@ -3,7 +3,6 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "./lib/api";
 import { Button } from "./components/ui/button";
 export type Identity = {
-	session: string;
 	role: string;
 	id?: string;
 	email?: string;
@@ -15,7 +14,7 @@ export function Users({ identity }: { identity: Identity }) {
 	const list = useQuery<User[]>({
 		queryKey: ["usuarios"],
 		enabled: admin,
-		queryFn: () => api(identity.session, "usuarios"),
+		queryFn: () => api("usuarios"),
 	});
 	const change = useMutation({
 		mutationFn: async ({
@@ -25,7 +24,7 @@ export function Users({ identity }: { identity: Identity }) {
 			path: string;
 			data: unknown;
 			form?: HTMLFormElement;
-		}) => api(identity.session, path, data),
+		}) => api(path, data),
 		onSuccess: (_, v) => {
 			v.form?.reset();
 			setReset("");

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { api } from "./lib/api";
 import { logo } from "./Logo";
@@ -10,17 +10,26 @@ export function App() {
 	const client = useQueryClient();
 	const [identity, setIdentity] = useState<Identity>();
 	const [legacy, setLegacy] = useState(false);
+	const restored = useQuery({
+		queryKey: ["sessao"],
+		queryFn: () => api("sessao"),
+		staleTime: Infinity,
+		retry: 1,
+	});
 	const auth = useMutation({
 		mutationFn: async (form: FormData) => {
 			const identity: Identity = legacy
-				? { session: String(form.get("token")).trim(), role: "admin" }
-				: await api("", "login", Object.fromEntries(form));
-			client.setQueryData(["estado"], await api(identity.session, "estado"));
+				? await api("token", {}, String(form.get("token")).trim())
+				: await api("login", Object.fromEntries(form));
+			client.setQueryData(["estado"], await api("estado"));
 			return identity;
 		},
 		onSuccess: setIdentity,
 	});
-	if (identity) return <Dashboard identity={identity} />;
+	if (restored.isPending)
+		return <main className="p-8">Verificando sessão…</main>;
+	const current = identity ?? restored.data;
+	if (current) return <Dashboard identity={current} />;
 	return (
 		<main className="min-h-screen grid place-items-center p-5 bg-slate-100">
 			<form

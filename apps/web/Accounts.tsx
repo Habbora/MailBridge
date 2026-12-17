@@ -5,13 +5,11 @@ import { Search, Inbox } from "lucide-react";
 import { date } from "./lib/api";
 import { Connect } from "./Connect";
 export function Accounts({
-	token,
 	data,
 	controls,
 	search,
 	setSearch,
 }: {
-	token: string;
 	data: DashboardState;
 	controls: Controls;
 	search: string;
@@ -87,7 +85,7 @@ export function Accounts({
 					</article>
 				))}
 			</section>
-			<Connect token={token} controls={controls} providers={data.oauth} />
+			<Connect controls={controls} providers={data.oauth} />
 		</div>
 	);
 }

@@ -4,6 +4,29 @@ import { root, type Repository } from "../../packages/db";
 import { token, hash } from "../../packages/core/crypto";
 import type { controle } from "../../packages/core/control";
 import { json } from "./http";
+import { publicOrigin } from "../../packages/core/origin";
+const ttl = 28800;
+const cookieName = publicOrigin ? "__Secure-mailbridge" : "mailbridge";
+export function panelCookie(req: Request) {
+	return req.headers
+		.get("cookie")
+		?.split(";")
+		.map((v) => v.trim())
+		.find((v) => v.startsWith(cookieName + "=mbs_"))
+		?.slice(cookieName.length + 1);
+}
+export function withCookie(response: Response, session = "") {
+	response.headers.set(
+		"Set-Cookie",
+		cookieName +
+			"=" +
+			session +
+			"; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=" +
+			(session ? ttl : 0) +
+			(publicOrigin ? "; Secure" : ""),
+	);
+	return response;
+}
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const identifier = z
 	.string()
@@ -45,7 +68,19 @@ export function panelAuth(
 	const sessionKey = (value: string) => "mailbridge:panel:" + hash(value);
 	const denied = () => json({ erro: "E-mail ou senha inválidos." }, 401);
 	let dummy: Promise<string> | undefined;
-	async function login(body: unknown) {
+	async function issue(value: string, identity: object, browser: boolean) {
+		const session = "mbs_" + token();
+		await redis.set(sessionKey(session), value, "EX", ttl);
+		return browser
+			? withCookie(json(identity), session)
+			: json({ session, ...identity });
+	}
+	async function exchange(bearer: string) {
+		const owner = await identify(bearer);
+		if (!owner || bearer.startsWith("mbs_")) return denied();
+		return issue("legacy:" + hash(bearer), { role: "admin" }, true);
+	}
+	async function login(body: unknown, browser = false) {
 		const input = z
 			.object({ email: identifier, password: z.string().min(1).max(256) })
 			.parse(body);
@@ -54,14 +89,11 @@ export function panelAuth(
 		if (superuser && input.email === superuser.email) {
 			if (!(await Bun.password.verify(input.password, await superuser.digest)))
 				return denied();
-			const session = "mbs_" + token();
-			await redis.set(
-				sessionKey(session),
+			return issue(
 				"super:" + superuser.revision,
-				"EX",
-				28800,
+				{ role: "super", email: superuser.email },
+				browser,
 			);
-			return json({ session, role: "super", email: superuser.email });
 		}
 		const user = await users.byEmail(input.email);
 		const ok = await Bun.password.verify(
@@ -69,14 +101,11 @@ export function panelAuth(
 			user?.password ?? (await (dummy ??= encode(token()))),
 		);
 		if (!ok || !user?.active) return denied();
-		const session = "mbs_" + token();
-		await redis.set(
-			sessionKey(session),
+		return issue(
 			user.id + ":" + user.revision,
-			"EX",
-			28800,
+			{ role: user.role, email: user.email, id: user.id },
+			browser,
 		);
-		return json({ session, role: user.role, email: user.email, id: user.id });
 	}
 	async function identify(bearer: string) {
 		if (!bearer.startsWith("mbs_")) {
@@ -88,6 +117,12 @@ export function panelAuth(
 		const value = await redis.get(sessionKey(bearer));
 		if (!value) return;
 		const [id, revision] = value.split(":");
+		if (id === "legacy") {
+			const owner = await repo.tenantByDigest(revision);
+			if (owner && !(superuser && owner.id === root))
+				return { id: owner.id, name: owner.name, admin: true, user: undefined };
+			return;
+		}
 		if (id === "super")
 			return superuser && revision === superuser.revision
 				? { id: root, name: "Principal", admin: true, user: undefined }
@@ -163,5 +198,14 @@ export function panelAuth(
 		}
 		return json({}, 404);
 	}
-	return { login, identify, manage };
+	function identity(owner: NonNullable<Awaited<ReturnType<typeof identify>>>) {
+		if (owner.user) {
+			const { id, email, role } = owner.user;
+			return { id, email, role };
+		}
+		return superuser && owner.id === root
+			? { role: "super", email: superuser.email }
+			: { role: "admin" };
+	}
+	return { login, identify, manage, exchange, identity };
 }

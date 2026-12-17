@@ -42,6 +42,8 @@ test("administrar contas, agente e permissões no navegador", async ({
 			/^[a-f0-9]{64}$/,
 		);
 		await page.getByText("Fechar").click();
+		await page.reload();
+		await page.getByRole("button", { name: "Agentes", exact: true }).click();
 		await expect(page.getByText("Financeiro")).toBeVisible();
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.getByRole("button", { name: "Uso e limites" }).click();
@@ -69,6 +71,17 @@ test("administrar contas, agente e permissões no navegador", async ({
 			page.getByRole("button", { name: "Minha conta" }),
 		).toBeVisible();
 		await expect(page.getByRole("button", { name: "Usuários" })).toHaveCount(0);
+		const [cookie] = await page.context().cookies();
+		expect(cookie.httpOnly).toBe(true);
+		expect(cookie.sameSite).toBe("Strict");
+		await page.reload();
+		await expect(
+			page.getByRole("button", { name: "Minha conta" }),
+		).toBeVisible();
+		await page.getByText("Sair", { exact: true }).click();
+		await expect(page.getByLabel("E-mail ou usuário")).toBeVisible();
+		await page.reload();
+		await expect(page.getByLabel("E-mail ou usuário")).toBeVisible();
 	} finally {
 		child.kill();
 	}

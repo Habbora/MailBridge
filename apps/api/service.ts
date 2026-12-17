@@ -7,7 +7,7 @@ import { fluxo, enviar } from "../../packages/core/providers";
 import { consultar } from "../../packages/core/mail";
 import { toolsFor } from "./agent-tools";
 import { json } from "./http";
-import { panelAuth } from "./users";
+import { panelAuth, panelCookie, withCookie } from "./users";
 import { acceptsOrigin } from "../../packages/core/origin";
 import { mailboxes } from "./mailboxes";
 import { adminRoutes } from "./admin";
@@ -137,10 +137,27 @@ export function app(
 						return await mcp(req, permissions, execute);
 					}
 					const path = url.pathname.replace(/^\/api\//, "/");
+					const browser =
+						req.method === "POST" &&
+						req.headers.get("x-mailbridge") === "panel" &&
+						url.pathname.startsWith("/api/");
 					if (path === "/login" && req.method === "POST")
-						return await panel.login(await req.json());
-					const owner = await panel.identify(bearer);
+						return await panel.login(await req.json(), browser);
+					if (browser && path === "/token") {
+						await common.consumir(
+							"token",
+							server?.requestIP(req)?.address ?? "local",
+							15,
+						);
+						return await panel.exchange(bearer);
+					}
+					const credential = browser ? panelCookie(req) : bearer;
+					const owner = credential
+						? await panel.identify(credential)
+						: undefined;
+					if (browser && !owner) return withCookie(json({}, 401));
 					if (!owner) return await negar();
+					if (browser && path === "/sessao") return json(panel.identity(owner));
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120);
 					if (req.method !== "POST") return json({}, 405);
@@ -148,8 +165,19 @@ export function app(
 						path.startsWith("/usuarios") ||
 						path === "/senha" ||
 						path === "/logout"
-					)
-						return await panel.manage(owner, path, await req.json(), bearer);
+					) {
+						const response = await panel.manage(
+							owner,
+							path,
+							await req.json(),
+							credential!,
+						);
+						return browser &&
+							response.ok &&
+							(path === "/logout" || path === "/senha")
+							? withCookie(response)
+							: response;
+					}
 					return await ctx.admin(path, await req.json(), owner.name);
 				} catch (e) {
 					if (e instanceof Limite)
