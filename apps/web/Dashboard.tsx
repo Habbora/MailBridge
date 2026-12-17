@@ -78,6 +78,14 @@ export function Dashboard({ identity }: { identity: Identity }) {
 						);
 					})}
 				</nav>
+				<a
+					href="/docs"
+					target="_blank"
+					rel="noreferrer"
+					className="text-teal-200 hover:underline"
+				>
+					Documentação ↗
+				</a>
 				<button
 					className="flex gap-3 mt-auto text-slate-300"
 					onClick={async () => {

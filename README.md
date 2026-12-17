@@ -1,5 +1,14 @@
 # MailBridge
 
+## Documentação pública
+
+- [Primeira conexão e exemplos para OpenAI, Claude Code, Codex e n8n](https://mailbridge.habbora.com.br/docs)
+- [Ferramentas MCP e permissões](https://mailbridge.habbora.com.br/docs/mcp)
+- [API do painel](https://mailbridge.habbora.com.br/docs/api)
+- [Guia para agentes](https://mailbridge.habbora.com.br/llms.txt) e [esquemas JSON](https://mailbridge.habbora.com.br/docs/tools.json)
+
+O build do Frontend gera os arquivos públicos a partir de `apps/web/docs` e do catálogo em `packages/core/tools.ts`. Inclua esse arquivo nos caminhos monitorados pelo Frontend para atualizar a documentação quando apenas o catálogo mudar. O acesso às caixas continua restrito. Para saber quais ferramentas o token permite, consulte `tools/list`.
+
 O MailBridge é distribuído sob a [licença Apache 2.0](LICENSE).
 
 Central de e-mails auto-hospedada para agentes de IA. Conecte várias caixas IMAP, defina permissões por agente via MCP e revise cada envio SMTP no painel antes de autorizá-lo.

@@ -9,12 +9,14 @@ COPY packages/db/package.json packages/db/
 FROM base AS frontend
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
+COPY packages/core/tools.ts packages/core/
 RUN bun --bun run build
 FROM oven/bun:1.4.5
 LABEL org.opencontainers.image.title="MailBridge Frontend"
 WORKDIR /app
 COPY --from=frontend /app/apps/web/dist dist
 COPY apps/web/server.ts ./
+COPY apps/web/docs-path.ts ./
 ENV PORT=3000
 EXPOSE 3000
 USER bun

@@ -9,6 +9,7 @@ COPY packages/db/package.json packages/db/
 FROM base AS frontend
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
+COPY packages/core/tools.ts packages/core/
 RUN bun --bun run build
 FROM base
 RUN bun install --production --frozen-lockfile --ignore-scripts

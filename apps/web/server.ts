@@ -1,3 +1,4 @@
+import { docsPath } from "./docs-path";
 // Compatibility routes for clients using pre-split URLs.
 const legacy = new Set([
 	"/estado",
@@ -34,22 +35,24 @@ Bun.serve({
 				body: req.body,
 			});
 		}
+		const doc = docsPath(url.pathname);
 		if (
 			!["GET", "HEAD"].includes(req.method) ||
 			!(
+				doc ||
 				url.pathname === "/" ||
 				/^\/assets\/[\w.-]+\.(css|js)$/.test(url.pathname)
 			)
 		)
 			return new Response(null, { status: 404 });
 		const file = Bun.file(
-			"dist" + (url.pathname === "/" ? "/index.html" : url.pathname),
+			"dist" + (doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),
 		);
 		if (!(await file.exists())) return new Response(null, { status: 404 });
 		return new Response(file, {
 			headers: {
 				"cache-control":
-					url.pathname === "/"
+					doc || url.pathname === "/"
 						? "no-cache"
 						: "public,max-age=31536000,immutable",
 				"content-security-policy":

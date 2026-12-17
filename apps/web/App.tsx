@@ -96,6 +96,9 @@ export function App() {
 						espaço.
 					</small>
 				)}
+				<a className="text-center text-teal-800 hover:underline" href="/docs">
+					Documentação e integrações
+				</a>
 			</form>
 		</main>
 	);

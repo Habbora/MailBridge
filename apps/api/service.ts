@@ -1,3 +1,4 @@
+import { docsPath } from "../web/docs-path";
 import { Elysia } from "elysia";
 import type Redis from "ioredis";
 import { z } from "zod";
@@ -62,15 +63,17 @@ export function app(
 					!origin;
 				if (url.pathname === "/healthz") return new Response("ok");
 				if (!internal && !acceptsOrigin(url, origin)) return json({}, 403);
+				const doc = docsPath(url.pathname);
 				if (
 					!standalone &&
-					req.method === "GET" &&
-					(url.pathname === "/" ||
+					["GET", "HEAD"].includes(req.method) &&
+					(doc ||
+						url.pathname === "/" ||
 						/^\/assets\/[\w.-]+\.(js|css)$/.test(url.pathname))
 				) {
 					const file = Bun.file(
 						"apps/web/dist" +
-							(url.pathname === "/" ? "/index.html" : url.pathname),
+							(doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),
 					);
 					return new Response(file, {
 						headers: {
