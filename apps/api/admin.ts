@@ -9,7 +9,7 @@ import type { TenantContext } from "./context";
 import type { mailboxes } from "./mailboxes";
 import type { decisions } from "./decisions";
 import { json } from "./http";
-import { defaults, saveTemplate, editAccount } from "./account-settings";
+import { savedTemplates, saveTemplate, editAccount } from "./account-settings";
 const id = z.uuid();
 type Actions = Pick<ReturnType<typeof mailboxes>, "query" | "add"> & {
 	decide: ReturnType<typeof decisions>;
@@ -27,7 +27,7 @@ export function adminRoutes(
 				const db = await repo.read(tenant, true);
 				return json({
 					name,
-					modelos: db.modelos ?? defaults,
+					modelos: savedTemplates(db),
 					uso: uso.resumo(),
 					oauth: disponiveis(),
 					historico: db.historico,

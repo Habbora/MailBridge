@@ -9,8 +9,9 @@ export function Templates({ controls }: { controls: Controls }) {
 	return (
 		<div className="space-y-4">
 			<p>
-				Os modelos preenchem os servidores ao conectar uma conta. Alterações não
-				afetam contas já salvas.
+				{controls.d?.modelos.length
+					? "Editar ou excluir um modelo não altera as contas já conectadas."
+					: "Nenhum provedor cadastrado. Crie um modelo para reutilizar os servidores em outras contas."}
 			</p>
 			{controls.d?.modelos.map((m) => (
 				<div key={m.id} className="row">

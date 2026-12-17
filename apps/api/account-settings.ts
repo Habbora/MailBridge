@@ -8,7 +8,8 @@ import { conta } from "../../packages/core/schemas";
 import type { TenantContext } from "./context";
 import type { mailboxes } from "./mailboxes";
 import { json } from "./http";
-export const defaults: ProviderTemplate[] = [
+// Older spaces copied these entries into storage on the first template edit.
+const legacySeeds: ProviderTemplate[] = [
 	{
 		id: "umbler",
 		nome: "Umbler",
@@ -19,13 +20,26 @@ export const defaults: ProviderTemplate[] = [
 	{ id: "uol", nome: "UOL", host: "imap.uol.com.br", smtp: "", porta: 587 },
 	{ id: "gmail", nome: "Gmail", host: "imap.gmail.com", smtp: "", porta: 587 },
 ];
+export function savedTemplates(state: Pick<State, "modelos">) {
+	return (state.modelos ?? []).filter(
+		(item) =>
+			!legacySeeds.some(
+				(seed) =>
+					seed.id === item.id &&
+					seed.nome === item.nome &&
+					seed.host === item.host &&
+					seed.smtp === item.smtp &&
+					seed.porta === item.porta,
+			),
+	);
+}
 const model = conta.pick({ host: true, smtp: true, porta: true }).extend({
 	nome: z.string().trim().min(1).max(80),
 	smtp: conta.shape.smtp.default(""),
 });
 export function saveTemplate(state: State, body: unknown, remove: boolean) {
 	const { id } = z.object({ id: z.string().min(1).optional() }).parse(body);
-	const list = state.modelos ?? structuredClone(defaults);
+	const list = savedTemplates(state);
 	const index = list.findIndex((t) => t.id === id);
 	if (id && index < 0) throw Error();
 	if (remove) {
@@ -39,7 +53,13 @@ export function saveTemplate(state: State, body: unknown, remove: boolean) {
 			)
 		)
 			throw Error();
-		if (id) list[index] = { id, ...data };
+		if (id)
+			list[index] = {
+				id: legacySeeds.some((seed) => seed.id === id)
+					? crypto.randomUUID()
+					: id,
+				...data,
+			};
 		else {
 			if (list.length >= 100) throw Error();
 			list.push({ id: crypto.randomUUID(), ...data });

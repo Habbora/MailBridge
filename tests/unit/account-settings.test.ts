@@ -1,5 +1,27 @@
 import { expect, test } from "bun:test";
 import { fixture } from "../fixture";
+import { savedTemplates } from "../../apps/api/account-settings";
+test("remove apenas modelos de fábrica intactos dos espaços antigos", () => {
+	const original = {
+		id: "umbler",
+		nome: "Umbler",
+		host: "imap.umbler.com",
+		smtp: "",
+		porta: 587,
+	};
+	const edited = {
+		id: "gmail",
+		nome: "Gmail",
+		host: "imap.gmail.com",
+		smtp: "smtp.gmail.com",
+		porta: 465,
+	};
+	const custom = { ...original, id: crypto.randomUUID() };
+	expect(savedTemplates({ modelos: [original, edited, custom] })).toEqual([
+		edited,
+		custom,
+	]);
+});
 test("modelos isolados e edição sem perder permissões da caixa", async () => {
 	const s = await fixture(async (c) => {
 		if (c.senha === "invalid") throw Error();
@@ -13,6 +35,7 @@ test("modelos isolados e edição sem perder permissões da caixa", async () => 
 		});
 	const state = async (key = s.admin) => (await post("estado", {}, key)).json();
 	try {
+		expect((await state()).modelos).toEqual([]);
 		const model = {
 			nome: "Empresa",
 			host: "imap.example.com",
@@ -39,6 +62,7 @@ test("modelos isolados e edição sem perder permissões da caixa", async () => 
 			(await post("modelo", { ...template, host: "mail.example.com" })).ok,
 		).toBe(true);
 		expect((await post("modelo/remover", { id: template.id })).ok).toBe(true);
+		expect((await state()).modelos).toEqual([]);
 		expect((await state()).contas[0].host).toBe(account.host);
 		expect((await post("conta/editar", { ...box, senha: "invalid" })).ok).toBe(
 			false,

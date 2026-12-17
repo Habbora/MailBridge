@@ -80,9 +80,7 @@ export function AccountForm({
 	done?: () => void;
 }) {
 	const models = controls.d?.modelos ?? [];
-	const [selected, select] = useState<ProviderTemplate | undefined>(
-		account ? undefined : models[0],
-	);
+	const [selected, select] = useState<ProviderTemplate>();
 	const current = models.find((m) => m.id === selected?.id);
 	if (account?.provider)
 		return (
@@ -159,7 +157,11 @@ export function AccountForm({
 					}}
 				>
 					<option value="">
-						{account ? "Configuração atual" : "Configuração manual"}
+						{account
+							? "Configuração atual"
+							: models.length
+								? "Selecionar provedor"
+								: "Configuração manual"}
 					</option>
 					{models.map((m) => (
 						<option key={m.id} value={m.id}>
@@ -168,6 +170,12 @@ export function AccountForm({
 					))}
 				</select>
 			</label>
+			{!models.length && (
+				<small>
+					Cadastre um modelo em Provedores ou preencha os servidores
+					manualmente.
+				</small>
+			)}
 			<ServerFields
 				key={JSON.stringify(current) ?? "manual"}
 				settings={current ?? account}

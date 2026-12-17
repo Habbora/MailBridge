@@ -17,6 +17,12 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await page.getByText("Usar token administrativo").click();
 		await page.getByLabel("Token administrativo").fill(admin);
 		await page.getByText("Entrar", { exact: true }).click();
+		const provider = page.getByRole("combobox", {
+			name: "Provedor",
+			exact: true,
+		});
+		await expect(provider.getByRole("option")).toHaveCount(1);
+		await expect(page.getByLabel(/Servidor IMAP/)).toHaveValue("");
 		await page.getByRole("button", { name: "Provedores", exact: true }).click();
 		const models = page.getByRole("dialog", { name: "Modelos de provedor" });
 		await models.getByLabel("Nome do provedor").fill("Empresa");
@@ -26,9 +32,8 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await models.getByText("Adicionar provedor").click();
 		await expect(models.getByText("Empresa", { exact: true })).toBeVisible();
 		await models.getByText("Fechar").click();
-		await page
-			.getByRole("combobox", { name: "Provedor", exact: true })
-			.selectOption({ label: "Empresa" });
+		await expect(provider).toHaveValue("");
+		await provider.selectOption({ label: "Empresa" });
 		await expect(page.getByLabel(/Servidor SMTP/)).toHaveValue(
 			"smtp.example.com",
 		);
