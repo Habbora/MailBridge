@@ -1,4 +1,4 @@
-import { stage, snapshot, scopeFor } from "./attachments";
+import { resolveFiles, stage, snapshot, scopeFor } from "./attachments";
 import { randomUUID } from "node:crypto";
 import {
 	catalog,
@@ -144,6 +144,12 @@ export function toolsFor(
 			if (!extras) throw Error();
 			await uso.consumir("smtp", c.id, 10, ownerId);
 			const credentials = await extras.credencial(c);
+			const attachments = await resolveFiles(
+				repo.attachments,
+				scopeFor(tenant, ownerId, c.id),
+				draft.filesInfo,
+				agent,
+			);
 			const state = await repo.read(tenant);
 			const live = await repo.activeAgent(tenant, agent.id);
 			checkAccess(live, name, args);
@@ -152,8 +158,17 @@ export function toolsFor(
 				!sameMailbox(tenant, ownerId, live, c, state.contas)
 			)
 				throw Error();
+			// Recheck source folder access after loading the bytes.
+			if (draft.filesInfo)
+				await snapshot(
+					repo.attachments,
+					scopeFor(tenant, ownerId, c.id),
+					args.attachmentIds,
+					live,
+				);
+			const ready = { ...draft, attachments };
 			try {
-				await extras.send(credentials, draft);
+				await extras.send(credentials, ready);
 			} catch {
 				throw new OrganizationError(
 					"Envio SMTP não confirmado. Confira a caixa antes de repetir. Não reenvie automaticamente.",

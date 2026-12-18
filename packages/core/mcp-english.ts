@@ -81,11 +81,11 @@ const tools: Record<string, readonly [string, string]> = {
 	],
 	enviar_email: [
 		"send_email",
-		"Send an email immediately via SMTP without additional approval. Use only when the user requests sending.",
+		"Send an email immediately via SMTP without additional approval. Use for user-requested sends when the account has autoSend, including attachmentIds. Do not also propose or retry.",
 	],
 	responder_email: [
 		"reply_to_email",
-		"Send a reply immediately without additional approval. Verify the recipient and the user's request first.",
+		"Send a reply immediately without additional approval. Use for user-requested replies with autoSend, including attachmentIds. Verify the recipient. Do not also propose or retry.",
 	],
 	listar_provedores: [
 		"list_providers",

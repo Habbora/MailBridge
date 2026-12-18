@@ -38,6 +38,8 @@ const full = {
 };
 
 test("MCP com 3 caixas, escopos individuais e envio direto separado das propostas", async () => {
+	const previous = process.env.PROPOSTAS_POR_MINUTO;
+	process.env.PROPOSTAS_POR_MINUTO = "10";
 	const f = await fixture();
 	const client = new Client({ name: "teste", version: "2" });
 	try {
@@ -129,7 +131,13 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 			(await call("send_email", { account: a, ...msg })).isError,
 		).toBeTrue();
 		expect(
-			(await call("send_email", { account: c, ...msg })).isError,
+			(
+				await call("send_email", {
+					account: c,
+					...msg,
+					attachmentIds: [file.id],
+				})
+			).isError,
 		).toBeTrue();
 		expect(
 			(
@@ -143,12 +151,31 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(
 			(await call("propose_email", { account: b, ...msg })).isError,
 		).toBeFalsy();
+		expect(
+			(
+				await call("send_email", {
+					account: b,
+					...msg,
+					attachmentIds: [file.id],
+				})
+			).isError,
+		).toBeTrue();
+		const direct = await (await fileRequest(b, undefined, pdf)).json();
 		expect(f.enviados.length).toBe(0);
 		expect(
-			(await call("send_email", { account: b, ...msg })).isError,
+			(
+				await call("send_email", {
+					account: b,
+					...msg,
+					attachmentIds: [direct.id],
+				})
+			).isError,
 		).toBeFalsy();
 		expect(f.enviados.length).toBe(1);
 		expect(f.enviados[0].conta).toBe(b);
+		expect(
+			(f.enviados[0] as any).attachments[0].content.equals(pdf),
+		).toBeTrue();
 		const queue = (await state()).fila;
 		expect(queue).toHaveLength(2);
 		const pending = queue.find((d) => d.conta === c);
@@ -205,9 +232,26 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(JSON.stringify(await status(b, updated.id))).toContain("rejected");
 		expect(f.enviados.length).toBe(2);
 		expect(
+			(
+				await call("reply_to_email", {
+					account: b,
+					text: "Teste",
+					uid: 1,
+					uidValidity: "1",
+					attachmentIds: [direct.id],
+				})
+			).isError,
+		).toBeFalsy();
+		expect(
+			(f.enviados[2] as any).attachments[0].content.equals(pdf),
+		).toBeTrue();
+		expect((await state()).fila).toHaveLength(0);
+		expect(
 			(f.enviados[1] as any).attachments[0].content.equals(pdf),
 		).toBeTrue();
 	} finally {
+		if (previous === undefined) delete process.env.PROPOSTAS_POR_MINUTO;
+		else process.env.PROPOSTAS_POR_MINUTO = previous;
 		await client.close();
 		await f.stop();
 	}

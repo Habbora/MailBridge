@@ -220,13 +220,13 @@ export function catalog(p: Permissions) {
 		add(
 			"enviar_email",
 			"Envia agora por SMTP sem aprovação adicional. Use somente se o usuário pedir o envio.",
-			{ ...box, ...recipient, texto },
+			{ ...box, ...recipient, texto, attachmentIds },
 			false,
 		);
 		add(
 			"responder_email",
 			"Responde agora sem aprovação adicional. Confirme o destinatário e o pedido do usuário.",
-			{ ...msg, texto },
+			{ ...msg, texto, attachmentIds },
 			false,
 		);
 	}
