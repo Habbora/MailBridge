@@ -92,12 +92,30 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		await expect(
 			secondBox.getByLabel("Arquivo/0", { exact: true }),
 		).not.toBeChecked();
+		const secondPermissions = page.locator("section").filter({
+			hasText: "Pastas de " + second,
+		});
+		await secondPermissions.getByLabel("Criar pastas e mover mensagens").tap();
+		const withoutApproval = "Mover entre pastas sem aprovação";
+		await secondPermissions.getByLabel(withoutApproval).tap();
+		await expect(firstBox.getByLabel(withoutApproval)).not.toBeChecked();
 		await checkWidth();
+		let message = "";
+		page.once("dialog", (dialog) => {
+			message = dialog.message();
+			return dialog.accept();
+		});
 		await button("Gerar token MCP").tap();
 		const key = await page
 			.getByLabel("Token MCP", { exact: true })
 			.inputValue();
 		await button("Fechar").tap();
+		expect(message).toContain(second);
+		expect(message).toContain(withoutApproval);
+		expect(message).not.toContain(email);
+		await expect(
+			page.locator("strong").filter({ hasText: withoutApproval }),
+		).toBeVisible();
 		await client.connect(
 			new StreamableHTTPClientTransport(new URL("mcp", url), {
 				requestInit: { headers: { Authorization: "Bearer " + key } },
@@ -117,6 +135,8 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		const other = accounts.find(
 			(item: { email: string }) => item.email === second,
 		);
+		expect(other.permissions).toContain("autoMove");
+		expect(other.permissions).not.toContain("autoTrash");
 		expect((await call("list_folders", { account: other.id })).folders).toEqual(
 			[{ folder: "INBOX" }],
 		);

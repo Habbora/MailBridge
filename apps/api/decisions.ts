@@ -1,10 +1,11 @@
 import type { TenantContext, Sender } from "./context";
 import type { mailboxes } from "./mailboxes";
-import { checkAccess, virtualKey } from "./agent-access";
+import { automaticChange, checkAccess, virtualKey } from "./agent-access";
 import {
 	assignedMailbox,
 	sameMailbox,
 	type Agent,
+	type Mailbox,
 	type Draft,
 	type ImapProposal,
 } from "../../packages/core/models";
@@ -22,6 +23,46 @@ function validate(agent: Agent | undefined, draft: Draft | ImapProposal) {
 		checkAccess(agent, draft.operacao, draft.dados, draft.especiais);
 	} else {
 		checkAccess(agent, draft.pasta ? "propor_resposta" : "propor_envio", draft);
+	}
+}
+
+// Recheck the exact grant and mailbox both before opening IMAP and at the
+// write boundary. A previous approval or a preview never grants future access.
+export async function applyImapChange(
+	{ repo, tenant, uso }: TenantContext,
+	query: ReturnType<typeof mailboxes>["query"],
+	draft: ImapProposal,
+	c: Mailbox,
+	ownerId: string,
+	mode: "approved" | "automatic",
+) {
+	const validar = async () => {
+		const current = await repo.read(tenant);
+		const live = await repo.activeAgent(tenant, draft.agente);
+		if (
+			!live ||
+			!sameMailbox(tenant, ownerId, live, c, current.contas) ||
+			draft.conta !== c.id ||
+			(mode === "automatic" && !automaticChange(live, draft.operacao, c.id))
+		)
+			throw Error();
+		validate(live, draft);
+	};
+	await validar();
+	try {
+		return await query(c, draft.operacao, [
+			{
+				...draft.dados,
+				virtual: draft.virtual,
+				especiais: draft.especiais,
+				de: c.email,
+				previa: draft.previa,
+				confirmar: true,
+				validar,
+			},
+		]);
+	} finally {
+		uso.invalidar(c.id);
 	}
 }
 
@@ -104,30 +145,27 @@ export function decisions(
 			await log(true);
 			return {};
 		}
-		const validar = async () => {
-			const current = await repo.read(tenant);
-			const live = await repo.activeAgent(tenant, a.id);
-			if (!live || !sameMailbox(tenant, ownerId, live, c, current.contas))
-				throw Error();
-			validate(live, draft);
-		};
 		try {
-			await validar();
 			if ("operacao" in draft) {
-				const result = await query(c, draft.operacao, [
-					{
-						...draft.dados,
-						virtual: draft.virtual,
-						especiais: draft.especiais,
-						de: c.email,
-						previa: draft.previa,
-						confirmar: true,
-						validar,
-					},
-				]);
+				const result = await applyImapChange(
+					{ repo, tenant, uso },
+					query,
+					draft,
+					c,
+					ownerId,
+					"approved",
+				);
 				await log(!result.parcial);
 				return { resultado: result };
 			}
+			const validar = async () => {
+				const current = await repo.read(tenant);
+				const live = await repo.activeAgent(tenant, a.id);
+				if (!live || !sameMailbox(tenant, ownerId, live, c, current.contas))
+					throw Error();
+				validate(live, draft);
+			};
+			await validar();
 			const cred = await credencial(c);
 			await validar();
 			await send(cred, draft);
@@ -141,8 +179,6 @@ export function decisions(
 						? e.message
 						: "Operação não confirmada. Confira a caixa antes de tentar novamente.",
 			};
-		} finally {
-			if ("operacao" in draft) uso.invalidar(c.id);
 		}
 	};
 }

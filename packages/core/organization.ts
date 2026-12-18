@@ -4,6 +4,7 @@ import {
 	physicalPath,
 	trashAlias,
 	reservedPath,
+	storageState,
 	trashPath,
 } from "./trash";
 import type { FetchMessageObject, ImapFlow, ListResponse } from "imapflow";
@@ -13,7 +14,7 @@ import { address } from "./message";
 import { imapCapabilities } from "./imap-capabilities";
 import { resolveFolderRoles } from "./folder-roles";
 import type { FolderRoles, ImapProposal } from "./models";
-import { folderName, isChange, recipient } from "./tools";
+import { folderName, isChange, moveStates, recipient } from "./tools";
 
 export class OrganizationError extends Error {}
 type Source = { conta: string; pasta: string; uidValidity: string };
@@ -224,13 +225,82 @@ function sameSource(client: ImapFlow, preview: OrganizationPreview) {
 	);
 }
 
+// Re-read the server's folder roles before MOVE. A mailbox can acquire the
+// Trash role without its path or UIDVALIDITY changing.
+async function checkedFolders(client: ImapFlow, action: string, args: Args) {
+	const { pasta, destino, especiais } = args;
+	const all = await client.list();
+	const virtual =
+		args.virtual && physicalPath(client.namespace?.prefix, args.virtual);
+	const list = virtual ? visibleFolders(all, especiais?.lixeira) : all;
+	const { folders, conflict } = resolveFolderRoles(
+		list,
+		virtual ? { rascunhos: especiais?.rascunhos } : especiais,
+	);
+	check(
+		!conflict,
+		"Confira as pastas de rascunhos e lixeira autorizadas e as marcações do servidor.",
+	);
+	if (action === "criar_pasta") {
+		if (virtual)
+			check(
+				!trashPath(
+					pasta,
+					especiais?.lixeira,
+					client.namespace?.delimiter ?? undefined,
+				) && !all.some((f) => f.path === pasta),
+				"Pasta indisponível.",
+			);
+		newFolder(client, list, pasta);
+		return;
+	}
+	let create: string | undefined;
+	if (virtual && (pasta === virtual || destino === virtual)) {
+		const state = storageState(all, virtual);
+		check(state !== "invalid", "Lixeira indisponível.");
+		if (state === "missing") {
+			check(destino === virtual, "Lixeira indisponível.");
+			create = virtual;
+		}
+		folders.set(virtual, "\\Trash");
+	}
+	const trash = virtual ? undefined : hiddenTrash(all, especiais?.lixeira);
+	check(folders.has(pasta), "Pasta indisponível. Consulte listar_pastas.");
+	const source = folders.get(pasta)?.toLowerCase();
+	check(
+		action === "restaurar"
+			? source === "\\trash"
+			: source !== "\\trash" && !trash?.has(pasta),
+		"Use restaurar somente a partir da pasta de lixeira autorizada.",
+	);
+	if (action === "salvar_rascunho" || action === "editar_rascunho")
+		check(source === "\\drafts", "Use a pasta de rascunhos autorizada.");
+	if (action === "salvar_rascunho") return;
+	path(client, destino);
+	check(destino !== pasta, "Escolha uma pasta de destino diferente.");
+	check(folders.has(destino), "Destino indisponível. Consulte listar_pastas.");
+	const target = folders.get(destino)?.toLowerCase();
+	check(
+		action === "editar_rascunho" || action === "mover_para_lixeira"
+			? target === "\\trash"
+			: target !== "\\trash" && !trash?.has(destino),
+		"Para mover para a lixeira, indique a lixeira autorizada e use a operação específica.",
+	);
+	return create;
+}
+
 async function move(
 	client: ImapFlow,
+	action: string,
 	args: Args,
 	preview: Result,
 	target: string,
 	uids: number[],
 ) {
+	check(
+		!(await checkedFolders(client, action, args)),
+		"Destino indisponível. Refaça a prévia.",
+	);
 	check(
 		(await destination(client, target)) === preview.destinoUidValidity,
 		"O UIDVALIDITY do destino mudou. Refaça a prévia.",
@@ -245,7 +315,7 @@ async function move(
 	);
 	const result: Result = {
 		...preview,
-		estado: "Movimentação aceita pelo servidor.",
+		estado: moveStates.accepted,
 	};
 	if (moved.uidValidity && moved.uidMap) {
 		result.destinoUidValidity = String(moved.uidValidity);
@@ -258,8 +328,7 @@ async function move(
 			result.destinoUidValidity !== preview.destinoUidValidity
 		) {
 			result.parcial = true;
-			result.estado =
-				"O servidor retornou uma movimentação divergente. Confira as duas pastas.";
+			result.estado = moveStates.partial;
 		}
 	}
 	return result;
@@ -286,6 +355,12 @@ export async function organize(
 	if (reservedPath(args.pasta) || reservedPath(args.destino ?? ""))
 		throw new OrganizationError("Pasta indisponível.");
 	if (!args.virtual) return operate(client, action, args);
+	check(
+		(args.pasta === trashAlias) === (action === "restaurar") &&
+			(args.destino === trashAlias) ===
+				(action === "mover_para_lixeira" || action === "editar_rascunho"),
+		"Confira a operação e a pasta de lixeira autorizada.",
+	);
 	const target = physicalPath(client.namespace?.prefix, args.virtual);
 	const actual = {
 		...args,
@@ -305,49 +380,9 @@ async function operate(
 		const { conta, pasta, destino } = args;
 		const write = args.confirmar === true;
 		path(client, pasta);
-		const all = await client.list();
-		const virtual =
-			args.virtual && physicalPath(client.namespace?.prefix, args.virtual);
-		const list = virtual ? visibleFolders(all, args.especiais?.lixeira) : all;
-		const { folders, conflict } = resolveFolderRoles(
-			list,
-			virtual ? { rascunhos: args.especiais?.rascunhos } : args.especiais,
-		);
-		let create = false;
-		if (virtual) {
-			const found = all.find((f) => f.path === virtual);
-			check(
-				!found ||
-					(!found.specialUse &&
-						resolveFolderRoles([found]).folders.has(virtual)),
-				"Lixeira indisponível.",
-			);
-			if (found) folders.set(virtual, "\\Trash");
-			else if (destino === virtual) {
-				create = true;
-				folders.set(virtual, "\\Trash");
-			}
-			if (action === "criar_pasta")
-				check(
-					!trashPath(pasta, args.especiais?.lixeira) &&
-						!all.some((f) => f.path === pasta),
-					"Pasta indisponível.",
-				);
-		}
-		check(
-			!conflict,
-			"Confira as pastas de rascunhos e lixeira autorizadas e as marcações do servidor.",
-		);
-		if (action === "mover_mensagens") {
-			const trash = hiddenTrash(all, args.especiais?.lixeira);
-			check(
-				!trash.includes(pasta) && !trash.includes(destino ?? ""),
-				"Para a lixeira, use a operação específica.",
-			);
-		}
+		const create = await checkedFolders(client, action, args);
 		const preview: Result = { conta, pasta };
 		if (action === "criar_pasta") {
-			newFolder(client, list, pasta);
 			if (!write) return preview;
 			compare(args.previa, preview);
 			await authorize(args);
@@ -359,33 +394,15 @@ async function operate(
 			return { ...preview, estado: "Pasta criada." };
 		}
 
-		check(folders.has(pasta), "Pasta indisponível. Consulte listar_pastas.");
-		const source = folders.get(pasta)?.toLowerCase();
 		const edit = action === "editar_rascunho";
 		const save = action === "salvar_rascunho";
 		const contents = edit || save ? draft.parse(args) : undefined;
-		check(
-			(source === "\\trash") === (action === "restaurar"),
-			"Use restaurar somente a partir da pasta de lixeira autorizada.",
-		);
 		if (contents) {
-			check(source === "\\drafts", "Use a pasta de rascunhos autorizada.");
 			preview.para = contents.para;
 			preview.assunto = contents.assunto;
 		}
 		let uids: number[] = [];
 		if (!save) {
-			path(client, destino);
-			check(destino !== pasta, "Escolha uma pasta de destino diferente.");
-			check(
-				folders.has(destino),
-				"Destino indisponível. Consulte listar_pastas.",
-			);
-			const trash = edit || action === "mover_para_lixeira";
-			check(
-				(folders.get(destino)?.toLowerCase() === "\\trash") === trash,
-				"Para mover para a lixeira, indique a lixeira autorizada e use a operação específica.",
-			);
 			uids = ids.parse(edit ? [args.uid] : args.uids);
 			check(
 				new Set(uids).size === uids.length,
@@ -394,7 +411,7 @@ async function operate(
 			nativeMove(client, uids.length);
 			preview.destino = destino;
 			if (!create)
-				preview.destinoUidValidity = await destination(client, destino);
+				preview.destinoUidValidity = await destination(client, destino!);
 		}
 		const lock = await client.getMailboxLock(pasta, { readOnly: !write });
 		try {
@@ -419,17 +436,18 @@ async function operate(
 			}
 			if (!write) return preview;
 			compare(args.previa, preview);
-			if (create && virtual) {
+			if (create) {
 				await authorize(args);
 				sameSource(client, preview);
-				const made = await client.mailboxCreate(virtual);
+				const made = await client.mailboxCreate(create);
 				check(
-					made?.created && made.path === virtual,
+					made?.created && made.path === create,
 					"Não foi possível preparar a lixeira. Refaça a prévia.",
 				);
-				preview.destinoUidValidity = await destination(client, virtual);
+				preview.destinoUidValidity = await destination(client, create);
 			}
-			if (!contents) return await move(client, args, preview, destino!, uids);
+			if (!contents)
+				return await move(client, action, args, preview, destino!, uids);
 
 			const flags = box.permanentFlags;
 			check(
@@ -469,7 +487,7 @@ async function operate(
 			if (save) return { ...preview, estado: "Rascunho salvo sem envio." };
 			// APPEND and MOVE are separate. Never attempt rollback by deleting mail.
 			try {
-				const moved = await move(client, args, preview, destino!, uids);
+				const moved = await move(client, action, args, preview, destino!, uids);
 				return {
 					...moved,
 					estado: moved.parcial

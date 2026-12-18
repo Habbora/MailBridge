@@ -57,14 +57,13 @@ export const en: Record<string, string> = {
 	" · Lixeira virtual": " · Virtual trash",
 	" · Lixeira real": " · Provider trash",
 	" · Propostas": " · Proposals",
-	"· Autoenvio": "· Direct sending",
 	"Pastas autorizadas": "Authorised folders",
 	Revogar: "Revoke",
 	"Selecione uma conta.": "Select a mailbox.",
 	"Escolha ao menos uma pasta por caixa.":
 		"Choose at least one folder per mailbox.",
-	"Permitir que o agente envie sem aprovação pelo painel nas caixas {boxes}?":
-		"Allow the agent to send without dashboard approval from these mailboxes? {boxes}",
+	"Permitir que o agente execute estas ações imediatamente, sem aprovação no painel?":
+		"Allow the agent to perform these actions immediately without dashboard approval?",
 	"Conectar a {app}": "Connect to {app}",
 	"O nome é informado pelo aplicativo e não foi verificado. Autorize apenas se iniciou o login neste dispositivo. Retorno para {origin}.":
 		"The app supplied this unverified name. Only authorise it if you started signing in on this device. Return address: {origin}.",
@@ -83,8 +82,8 @@ export const en: Record<string, string> = {
 	"Caixas permitidas": "Allowed mailboxes",
 	"Inclui consulta de totais, assuntos e remetentes.":
 		"Includes message counts, subjects and senders.",
-	"Alterações de pastas, mensagens e rascunhos passam pelo painel. Para editar um rascunho, habilite também Apagar.":
-		"Review folder, message and draft changes in the dashboard. To edit drafts, also enable Delete.",
+	"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
+		"Creating folders, restoring messages and saving or editing drafts always require dashboard approval. To edit drafts, also enable Delete.",
 	"Autorizar {app}": "Authorise {app}",
 	"Gerar token MCP": "Generate MCP token",
 	Cancelar: "Cancel",
@@ -197,14 +196,13 @@ export const es: Record<string, string> = {
 	" · Lixeira virtual": " · Papelera virtual",
 	" · Lixeira real": " · Papelera del proveedor",
 	" · Propostas": " · Propuestas",
-	"· Autoenvio": "· Envío automático",
 	"Pastas autorizadas": "Carpetas autorizadas",
 	Revogar: "Revocar",
 	"Selecione uma conta.": "Selecciona un buzón.",
 	"Escolha ao menos uma pasta por caixa.":
 		"Elige al menos una carpeta por buzón.",
-	"Permitir que o agente envie sem aprovação pelo painel nas caixas {boxes}?":
-		"¿Permitir al agente enviar sin aprobación en el panel desde estos buzones? {boxes}",
+	"Permitir que o agente execute estas ações imediatamente, sem aprovação no painel?":
+		"¿Permitir al agente realizar estas acciones de inmediato sin aprobación en el panel?",
 	"Conectar a {app}": "Conectar a {app}",
 	"O nome é informado pelo aplicativo e não foi verificado. Autorize apenas se iniciou o login neste dispositivo. Retorno para {origin}.":
 		"La aplicación ha facilitado este nombre sin verificar. Autorízala solo si has iniciado sesión en este dispositivo. Dirección de retorno: {origin}.",
@@ -223,8 +221,8 @@ export const es: Record<string, string> = {
 	"Caixas permitidas": "Buzones permitidos",
 	"Inclui consulta de totais, assuntos e remetentes.":
 		"Incluye totales, asuntos y remitentes.",
-	"Alterações de pastas, mensagens e rascunhos passam pelo painel. Para editar um rascunho, habilite também Apagar.":
-		"Los cambios en carpetas, mensajes y borradores requieren aprobación en el panel. Para editar borradores, habilita también Eliminar.",
+	"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
+		"Crear carpetas, restaurar mensajes y guardar o editar borradores siempre requiere aprobación en el panel. Para editar borradores, habilita también Eliminar.",
 	"Autorizar {app}": "Autorizar {app}",
 	"Gerar token MCP": "Generar token MCP",
 	Cancelar: "Cancelar",

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mailbridge",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Busque e-mails por pasta, leia mensagens e consulte anexos. Organize caixas, prepare rascunhos e envie e-mails conforme as permissões de cada conta.",
   "extensions": {
     "com.openai": {

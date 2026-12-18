@@ -329,6 +329,22 @@ export function ManagerConnection() {
 												</small>
 											</div>
 										</details>
+										{rights.autoMover && (
+											<label className="check text-amber-900">
+												<input type="checkbox" required />{" "}
+												{t(
+													"Autorizo o agente a mover mensagens entre pastas sem aprovação no painel.",
+												)}
+											</label>
+										)}
+										{rights.autoApagar && (
+											<label className="check text-amber-900">
+												<input type="checkbox" required />{" "}
+												{t(
+													"Autorizo o agente a mover mensagens para a lixeira sem aprovação no painel.",
+												)}
+											</label>
+										)}
 										{rights.autoEnviar && (
 											<label className="check text-amber-900">
 												<input type="checkbox" required />{" "}

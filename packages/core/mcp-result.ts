@@ -1,5 +1,6 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { englishField, englishTool } from "./mcp-english";
+import { moveStates } from "./tools";
 
 const fields = new Map(
 	Object.entries({
@@ -23,6 +24,9 @@ const fields = new Map(
 		operacao: "operation",
 		previa: "preview",
 		destinoUidValidity: "destinationUidValidity",
+		parcial: "partial",
+		novosUids: "newUids",
+		novoUid: "newUid",
 		expiraEm: "expiresAt",
 	}),
 );
@@ -37,12 +41,17 @@ const permissions = new Map(
 		restaurar: "restore",
 		editar: "editDrafts",
 		autoEnviar: "autoSend",
+		autoMover: "autoMove",
+		autoApagar: "autoTrash",
 	}),
 );
 const states = new Map(
 	Object.entries({
 		"Aguardando aprovação no painel": "Awaiting approval in the dashboard",
 		"Envio aceito pelo servidor SMTP": "Accepted by the SMTP server",
+		[moveStates.accepted]: "Move accepted by the IMAP server",
+		[moveStates.partial]:
+			"Partial or inconsistent move. Check both folders before retrying.",
 		pendente: "pending",
 		cancelado: "cancelled",
 		conectado: "connected",
@@ -58,25 +67,29 @@ function translate(value: unknown): unknown {
 	if (Array.isArray(value)) return value.map(translate);
 	if (!value || typeof value !== "object") return value;
 	return Object.fromEntries(
-		Object.entries(value).map(([key, raw]) => {
-			const field = fields.get(key) ?? englishField(key);
-			if (key === "estado") return [field, states.get(raw) ?? raw];
-			if (key === "operacao") return [field, englishTool(raw).name];
-			if (key === "permissoes" && Array.isArray(raw)) {
-				return [
-					field,
-					raw.flatMap((name) =>
-						permissions.has(name) ? [permissions.get(name)] : [],
-					),
-				];
-			}
-			if (
-				key === "motivo" &&
-				raw === "Nenhum texto legível no corpo da mensagem."
+		Object.entries(value)
+			.filter(
+				([key]) => !["virtual", "lixeiraVirtual", "especiais"].includes(key),
 			)
-				return [field, "No readable text in the message body."];
-			return [field, translate(raw)];
-		}),
+			.map(([key, raw]) => {
+				const field = fields.get(key) ?? englishField(key);
+				if (key === "estado") return [field, states.get(raw) ?? raw];
+				if (key === "operacao") return [field, englishTool(raw).name];
+				if (key === "permissoes" && Array.isArray(raw)) {
+					return [
+						field,
+						raw.flatMap((name) =>
+							permissions.has(name) ? [permissions.get(name)] : [],
+						),
+					];
+				}
+				if (
+					key === "motivo" &&
+					raw === "Nenhum texto legível no corpo da mensagem."
+				)
+					return [field, "No readable text in the message body."];
+				return [field, translate(raw)];
+			}),
 	);
 }
 
@@ -148,6 +161,10 @@ const errors = new Map(
 		"Pasta indisponível.": "Folder unavailable.",
 		"Operação IMAP inválida.": "Invalid IMAP operation.",
 		"Lixeira indisponível.": "Trash folder unavailable.",
+		"Confira a operação e a pasta de lixeira autorizada.":
+			"Check the requested operation and authorized trash folder.",
+		"Destino indisponível. Refaça a prévia.":
+			"Destination unavailable. " + review,
 		"Confira as pastas de rascunhos e lixeira autorizadas e as marcações do servidor.":
 			"Check the authorized drafts and trash folders and the server's special-use flags.",
 		"Para a lixeira, use a operação específica.":

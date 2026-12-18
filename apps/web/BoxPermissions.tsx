@@ -4,7 +4,9 @@ export const readOnly: BoxPermissions = {
 	ler: true,
 	anexos: false,
 	organizar: false,
+	autoMover: false,
 	apagar: false,
+	autoApagar: false,
 	restaurar: false,
 	lixeiraVirtual: true,
 	rascunhos: false,
@@ -44,11 +46,14 @@ export function BoxEditor({
 			<input
 				type="checkbox"
 				disabled={disabled}
-				checked={p[key]}
+				checked={!!p[key]}
 				onChange={(e) =>
 					onChange({
 						...p,
 						[key]: e.target.checked,
+						...(key === "organizar" &&
+							!e.target.checked && { autoMover: false }),
+						...(key === "apagar" && !e.target.checked && { autoApagar: false }),
 						...(key === "enviar" && !e.target.checked && { autoEnviar: false }),
 						...((key === "apagar" || key === "restaurar") &&
 							!e.target.checked &&
@@ -67,13 +72,20 @@ export function BoxEditor({
 				<input
 					type="checkbox"
 					checked={all}
-					onChange={(e) => onChange(e.target.checked ? full : envelopes)}
+					onChange={(e) =>
+						onChange(e.target.checked ? { ...p, ...full } : envelopes)
+					}
 				/>
 				<strong>{t("Controle total")}</strong>
 			</label>
 			{field("ler", t("Ler corpo das mensagens"))}
 			{field("anexos", t("Listar e baixar anexos"))}
 			{field("organizar", t("Criar pastas e mover mensagens"))}
+			{p.organizar && (
+				<div className="ml-2 border-l-2 border-teal-500 pl-3">
+					{field("autoMover", t("Mover entre pastas sem aprovação"))}
+				</div>
+			)}
 			{field("rascunhos", t("Salvar rascunhos sem enviar"))}
 			{(p.organizar || p.rascunhos) && (
 				<small>
@@ -83,6 +95,11 @@ export function BoxEditor({
 				</small>
 			)}
 			{field("apagar", t("Apagar (mover para a lixeira)"))}
+			{p.apagar && (
+				<div className="ml-2 border-l-2 border-teal-500 pl-3">
+					{field("autoApagar", t("Mover para a lixeira sem aprovação"))}
+				</div>
+			)}
 			{field("restaurar", t("Restaurar mensagens"))}
 			{(p.apagar || p.restaurar) && (
 				<div className="ml-2 border-l-2 border-teal-500 pl-3 space-y-1">
@@ -97,6 +114,16 @@ export function BoxEditor({
 								)}
 					</small>
 				</div>
+			)}
+			{(p.autoMover || p.autoApagar) && (
+				<p
+					role="alert"
+					className="text-amber-950 bg-amber-50 p-2 rounded-md text-xs"
+				>
+					{t(
+						"As ações sem aprovação são imediatas e podem afetar várias mensagens de uma vez. Restaurar mensagens exige aprovação.",
+					)}
+				</p>
 			)}
 			{field("enviar", t("Propor envios e respostas"), !smtp)}
 			{!smtp && <small>{t("Configure o SMTP para habilitar envios.")}</small>}

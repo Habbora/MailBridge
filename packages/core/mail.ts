@@ -3,6 +3,7 @@ import {
 	physicalPath,
 	trashAlias,
 	reservedPath,
+	storageState,
 } from "./trash";
 import { ImapFlow } from "imapflow";
 import { imapCapabilities } from "./imap-capabilities";
@@ -100,14 +101,16 @@ export async function lerCaixa(client, action, args: any[] = []) {
 			action === "buscar" ? args[0] : { pasta: args[3], conta: args[4] };
 		const { pasta: logical = "INBOX", conta } = options;
 		const scope = action === "buscar" ? options : args[5];
-		if (conta && reservedPath(logical)) throw Error();
+		if ((conta || scope?.virtual) && reservedPath(logical))
+			throw new SearchError("Pasta indisponível.");
 		const pasta =
 			logical === trashAlias && scope?.virtual
 				? physicalPath(client.namespace?.prefix, scope.virtual)
 				: logical;
 		if (scope?.virtual && logical === trashAlias) {
-			const storage = (await client.list()).find((f) => f.path === pasta);
-			if (!storage) {
+			const state = storageState(await client.list(), pasta);
+			if (state === "invalid") throw new SearchError("Pasta indisponível.");
+			if (state === "missing") {
 				if (
 					!["status", "listar", "buscar"].includes(action) ||
 					options.uidValidity ||
@@ -128,11 +131,6 @@ export async function lerCaixa(client, action, args: any[] = []) {
 					...(action === "buscar" && { encontradas: 0, proximoCursor: null }),
 				};
 			}
-			if (
-				storage.specialUse ||
-				!resolveFolderRoles([storage]).folders.has(pasta)
-			)
-				throw Error();
 		}
 		if (
 			scope?.virtual &&
@@ -142,7 +140,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 				(f) => f.path === logical,
 			)
 		)
-			throw Error();
+			throw new SearchError("Pasta indisponível.");
 		if (!folderName.safeParse(pasta).success || !pasta.trim())
 			throw new SearchError("Pasta inválida.");
 		// ImapFlow acrescenta o prefixo do namespace a caminhos relativos.
@@ -215,6 +213,15 @@ export async function lerCaixa(client, action, args: any[] = []) {
 		} finally {
 			lock.release();
 		}
+	} catch (error) {
+		// Server diagnostics may echo the physical mailbox name.
+		if (
+			!isChange(action) &&
+			(args[0]?.virtual || args[5]?.virtual) &&
+			!(error instanceof SearchError)
+		)
+			throw new SearchError("Pasta indisponível.");
+		throw error;
 	} finally {
 		try {
 			await client.logout();

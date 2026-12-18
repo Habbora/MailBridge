@@ -7,11 +7,18 @@ export const managerNames = new Set([
 	"consultar_cadastro",
 ]);
 export const directNames = new Set(["enviar_email", "responder_email"]);
+export const moveStates = {
+	accepted: "Movimentação aceita pelo servidor.",
+	partial:
+		"O servidor retornou uma movimentação divergente. Confira as duas pastas.",
+} as const;
 export const capabilities = z.object({
 	apagar: z.boolean().optional(),
 	restaurar: z.boolean().optional(),
 	editar: z.boolean().optional(),
 	autoEnviar: z.boolean().optional(),
+	autoMover: z.boolean().optional(),
+	autoApagar: z.boolean().optional(),
 	gerenciar: z.boolean().optional(),
 	ler: z.boolean(),
 	anexos: z.boolean(),
@@ -151,7 +158,9 @@ export function catalog(p: Permissions) {
 				name,
 				changes[name] +
 					". Informe de 1 a 50 UIDs exatos da mesma pasta e o destino autorizado. " +
-					review,
+					(name === "restaurar"
+						? review
+						: `Execução imediata se a conta tiver ${name === "mover_mensagens" ? "autoMover" : "autoApagar"}. Caso contrário, mostre a prévia para aprovação no painel.`),
 				batch,
 				false,
 			);

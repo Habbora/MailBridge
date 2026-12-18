@@ -3,6 +3,7 @@ import {
 	catalog,
 	directNames,
 	managerNames,
+	moveStates,
 	isChange,
 	recipient,
 	type Change,
@@ -22,17 +23,19 @@ import {
 	type OrganizationPreview,
 } from "../../packages/core/organization";
 import {
+	automaticChange,
 	checkAccess,
 	foldersFor,
 	permissionsFor,
 	virtualKey,
 } from "./agent-access";
+import { applyImapChange } from "./decisions";
 
 import { resumo } from "../../packages/core/public";
 import type { mailboxes } from "./mailboxes";
 import type { TenantContext, Sender } from "./context";
 
-// Only queue proposals whose visible preview covers every requested change.
+// Both automatic and queued changes must match the complete preview.
 function verifyPreview(
 	dados: ImapProposal["dados"],
 	previa: OrganizationPreview,
@@ -163,10 +166,11 @@ export function toolsFor(
 		});
 		return { id: draft.id, estado: "Aguardando aprovação no painel" };
 	}
-	async function proposeChange(
+	async function changeMessages(
 		operacao: Change,
 		dados: ImapProposal["dados"],
 		c: Mailbox,
+		automatic: boolean,
 	) {
 		if (dados.uids && new Set(dados.uids).size !== dados.uids.length)
 			throw Error();
@@ -188,6 +192,42 @@ export function toolsFor(
 			dados,
 			previa,
 		};
+		if (automatic) {
+			const result = await applyImapChange(
+				{ repo, tenant, uso },
+				query,
+				proposal,
+				c,
+				ownerId,
+				"automatic",
+			);
+			const { accepted, partial: uncertain } = moveStates;
+			if (
+				!result ||
+				(result.estado !== accepted && result.estado !== uncertain)
+			)
+				throw new OrganizationError(
+					"O servidor não confirmou a operação IMAP. Verifique as pastas antes de repetir.",
+				);
+			const parcial = !!result.parcial || result.estado === uncertain;
+			// Only return logical paths and the identifiers needed to find moved mail.
+			return {
+				id: proposal.id,
+				estado: parcial ? uncertain : accepted,
+				operacao,
+				conta: c.id,
+				pasta: dados.pasta,
+				destino: dados.destino,
+				uidValidity: dados.uidValidity,
+				uids: dados.uids,
+				destinoUidValidity: result.destinoUidValidity,
+				novosUids: result.novosUids?.map(({ uid, novoUid }) => ({
+					uid,
+					novoUid,
+				})),
+				parcial,
+			};
+		}
 		await repo.change(tenant, (state) => {
 			const live = state.agentes.find((a) => a.id === agent.id);
 			checkAccess(live, operacao, dados, especiais);
@@ -199,14 +239,24 @@ export function toolsFor(
 				throw Error();
 			state.fila.push(proposal);
 		});
+		// The existence of a backing trash folder is private. Keep the full
+		// destination validity only in the stored preview for approval.
+		const publicPreview: OrganizationPreview = { ...previa };
+		if (operacao === "mover_para_lixeira" || operacao === "editar_rascunho")
+			delete publicPreview.destinoUidValidity;
 		return {
 			id: proposal.id,
 			estado: "Aguardando aprovação no painel",
 			operacao,
-			previa,
+			previa: publicPreview,
 		};
 	}
-	async function run(name: string, args: any, allowed: Mailbox[]) {
+	async function run(
+		name: string,
+		args: any,
+		allowed: Mailbox[],
+		automatic: boolean,
+	) {
 		if (managerNames.has(name)) {
 			if (!extras) throw Error();
 			return extras.manager.execute(agent, name, args);
@@ -232,7 +282,7 @@ export function toolsFor(
 		const scope = virtual
 			? { virtual, especiais: agent.especiais?.[c.id] }
 			: undefined;
-		if (isChange(name)) return proposeChange(name, args, c);
+		if (isChange(name)) return changeMessages(name, args, c, automatic);
 		if (name === "listar_pastas") {
 			const pastas = foldersFor(agent, c.id);
 			const result = await query(c, name, [
@@ -274,6 +324,8 @@ export function toolsFor(
 			const fresh = await repo.activeAgent(tenant, agent.id);
 			checkAccess(fresh, name, args, especiais);
 			if ((fresh.ownerId ?? tenant) !== ownerId) throw Error();
+			const automatic = automaticChange(agent, name, args.conta);
+			if (automatic !== automaticChange(fresh, name, args.conta)) throw Error();
 			if (
 				args.conta &&
 				virtualKey(fresh, args.conta) !== virtualKey(agent, args.conta)
@@ -287,27 +339,30 @@ export function toolsFor(
 			if (args.conta) {
 				if (allowed.length !== 1 || allowed[0].id !== args.conta) throw Error();
 				mailbox = allowed[0];
-				const category = directNames.has(name)
-					? "envios"
-					: spec.readOnly && name !== "listar_pastas"
-						? "consultas"
-						: undefined;
+				const category = automatic
+					? "alteracoes"
+					: directNames.has(name)
+						? "envios"
+						: spec.readOnly && name !== "listar_pastas"
+							? "consultas"
+							: undefined;
 				finish = await repo.platform.reserve(
 					tenant,
 					agent.ownerId === tenant ? undefined : agent.ownerId,
 					args.conta,
-					isChange(name) ? "proposta_" + name : name,
+					isChange(name) && !automatic ? "proposta_" + name : name,
 					category,
 				);
 			}
-			const data = await run(name, args, allowed);
-			if (directNames.has(name)) {
-				// SMTP acceptance cannot be undone by a later audit or authorization error.
-				await finish?.(true).catch(() =>
-					console.error("Erro ao contabilizar envio", data.id),
+			const data = await run(name, args, allowed, automatic);
+			if (directNames.has(name) || automatic) {
+				// A late audit failure cannot undo an accepted SMTP send or IMAP move.
+				const ok = !data.parcial;
+				await finish?.(ok).catch(() =>
+					console.error("Erro ao contabilizar operação", data.id),
 				);
-				await registrar(name, mailbox, true).catch(() =>
-					console.error("Erro ao registrar envio", data.id),
+				await registrar(name, mailbox, ok).catch(() =>
+					console.error("Erro ao registrar operação", data.id),
 				);
 				return {
 					content: [{ type: "text" as const, text: JSON.stringify(data) }],

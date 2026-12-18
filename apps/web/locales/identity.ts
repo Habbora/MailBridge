@@ -190,6 +190,10 @@ export const en: Record<string, string> = {
 	"Ex. Trash": "e.g. Trash",
 	"Use os caminhos exatos no servidor. A pasta de entrada e as pastas especiais informadas aqui serão incluídas.":
 		"Use the exact server paths. The inbox and any special folders entered here will be included.",
+	"Autorizo o agente a mover mensagens entre pastas sem aprovação no painel.":
+		"I authorise the agent to move messages between folders without dashboard approval.",
+	"Autorizo o agente a mover mensagens para a lixeira sem aprovação no painel.":
+		"I authorise the agent to move messages to the trash without dashboard approval.",
 	"Autorizo o envio de e-mails sem aprovação no painel.":
 		"I authorise sending emails without approval in the dashboard.",
 	"Somente o resultado da conexão será informado ao agente.":
@@ -201,6 +205,10 @@ export const en: Record<string, string> = {
 	"Ler corpo das mensagens": "Read message bodies",
 	"Listar e baixar anexos": "List and download attachments",
 	"Criar pastas e mover mensagens": "Create folders and move messages",
+	"Mover entre pastas sem aprovação": "Move between folders without approval",
+	"Mover para a lixeira sem aprovação": "Move to trash without approval",
+	"As ações sem aprovação são imediatas e podem afetar várias mensagens de uma vez. Restaurar mensagens exige aprovação.":
+		"Actions without approval take effect immediately and can affect multiple messages at once. Restoring messages requires approval.",
 	"Salvar rascunhos sem enviar": "Save drafts without sending",
 	"Selecione também as pastas de origem e destino, incluindo Rascunhos se necessário. Por padrão, só a INBOX é autorizada.":
 		"Select the source and destination folders as well, including Drafts if needed. By default, only INBOX is authorised.",
@@ -426,6 +434,10 @@ export const es: Record<string, string> = {
 	"Ex. Trash": "Ej. Trash",
 	"Use os caminhos exatos no servidor. A pasta de entrada e as pastas especiais informadas aqui serão incluídas.":
 		"Usa las rutas exactas del servidor. Se incluirán la bandeja de entrada y las carpetas especiales indicadas aquí.",
+	"Autorizo o agente a mover mensagens entre pastas sem aprovação no painel.":
+		"Autorizo al agente a mover mensajes entre carpetas sin aprobación en el panel.",
+	"Autorizo o agente a mover mensagens para a lixeira sem aprovação no painel.":
+		"Autorizo al agente a mover mensajes a la papelera sin aprobación en el panel.",
 	"Autorizo o envio de e-mails sem aprovação no painel.":
 		"Autorizo el envío de correos sin aprobación en el panel.",
 	"Somente o resultado da conexão será informado ao agente.":
@@ -437,6 +449,10 @@ export const es: Record<string, string> = {
 	"Ler corpo das mensagens": "Leer el cuerpo de los mensajes",
 	"Listar e baixar anexos": "Listar y descargar archivos adjuntos",
 	"Criar pastas e mover mensagens": "Crear carpetas y mover mensajes",
+	"Mover entre pastas sem aprovação": "Mover entre carpetas sin aprobación",
+	"Mover para a lixeira sem aprovação": "Mover a la papelera sin aprobación",
+	"As ações sem aprovação são imediatas e podem afetar várias mensagens de uma vez. Restaurar mensagens exige aprovação.":
+		"Las acciones sin aprobación son inmediatas y pueden afectar a varios mensajes a la vez. Restaurar mensajes requiere aprobación.",
 	"Salvar rascunhos sem enviar": "Guardar borradores sin enviar",
 	"Selecione também as pastas de origem e destino, incluindo Rascunhos se necessário. Por padrão, só a INBOX é autorizada.":
 		"Selecciona también las carpetas de origen y destino, incluida la de borradores si es necesario. Por defecto, solo se autoriza INBOX.",

@@ -26,11 +26,13 @@ Descubra as caixas com `list_accounts`. Confira `permissions`, quando presente, 
 
 Use `create_folder`, `move_messages`, `move_to_trash` ou `restore_messages` somente a pedido do usuário. Para mover, informe de 1 a 50 UIDs exatos em `uids` por `account`, `folder` e `uidValidity`, com `destination` autorizado. Verifique `imapCapabilities.nativeMove` em `status`. Para restaurar, consulte os UIDs atuais na lixeira. Nunca solicite exclusão permanente.
 
+Antes de agir, confira `permissions` em `list_accounts` para a caixa escolhida. Com `autoMove`, `move_messages` move imediatamente entre pastas comuns. Com `autoTrash`, `move_to_trash` move imediatamente para a lixeira. Essas permissões são independentes. Para mostrar uma simulação, use apenas consultas. A criação de pastas e a restauração sempre exigem aprovação no painel.
+
 Use `specialUse` em `list_folders` para identificar `\Drafts` e `\Trash`. Se o provedor omitir essas funções, oriente o usuário a selecionar as pastas e atribuir os papéis ao autorizar o agente. Evite deduzir a função pelo nome.
 
 Use `save_draft` em Rascunhos com `account`, `folder`, `to`, `subject` e `text`. Para editar um rascunho simples, use `edit_draft` com os dados completos, `uidValidity`, `uid` e a lixeira em `destination`. A versão anterior será movida para a lixeira após a aprovação. Rascunhos não enviam e-mail.
 
-Mostre a prévia em `preview`, os assuntos, os UIDs, a origem e o destino das mensagens afetadas. Uma proposta com `id` aguarda aprovação no painel. Só informe que a operação foi executada após confirmação. Se o resultado for parcial ou incerto, confira as pastas antes de repetir.
+Confira `status`. Quando houver `preview`, mostre os assuntos, os UIDs, a origem e o destino e informe que falta a aprovação no painel. O `id` sozinho não confirma a execução. Após uma movimentação, use `destinationUidValidity` e `newUids` quando disponíveis ou consulte o destino para localizar as mensagens. Se `partial` for verdadeiro ou o resultado for incerto, confira as duas pastas e avise o usuário. Nunca repita automaticamente.
 
 ## Envios e respostas
 

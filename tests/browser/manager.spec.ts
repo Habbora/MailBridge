@@ -64,11 +64,39 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 		await page.getByLabel("Controle total").check();
 		await expect(page.getByLabel("Usar lixeira virtual")).toBeChecked();
 		await expect(page.getByLabel("Permitir envio automático")).toBeChecked();
+		const autoMove = page.getByLabel("Mover entre pastas sem aprovação");
+		const autoTrash = page.getByLabel("Mover para a lixeira sem aprovação");
+		await expect(autoMove).not.toBeChecked();
+		await expect(autoTrash).not.toBeChecked();
+		await autoMove.check();
+		await autoTrash.check();
+		await page.getByLabel("Criar pastas e mover mensagens").uncheck();
+		await expect(autoMove).toHaveCount(0);
+		await page.getByLabel("Controle total").check();
+		await expect(autoMove).not.toBeChecked();
+		await expect(autoTrash).toBeChecked();
+		await autoMove.check();
 		await page.getByLabel("Autorizo o envio de e-mails").check();
+		const allowMove = page.getByLabel(
+			"Autorizo o agente a mover mensagens entre pastas",
+		);
+		const allowTrash = page.getByLabel(
+			"Autorizo o agente a mover mensagens para a lixeira",
+		);
+		await expect(allowMove).not.toBeChecked();
+		await expect(allowTrash).not.toBeChecked();
+		const connect = page.getByRole("button", { name: "Testar e conectar" });
+		await connect.tap();
+		await expect(allowMove).toHaveJSProperty("required", true);
+		await allowMove.check();
+		await connect.tap();
+		await expect(allowTrash).toHaveJSProperty("required", true);
+		expect(submitted).toBeUndefined();
+		await allowTrash.check();
 		expect(
 			await page.evaluate(() => document.documentElement.scrollWidth),
 		).toBeLessThanOrEqual(320);
-		await page.getByRole("button", { name: "Testar e conectar" }).tap();
+		await connect.tap();
 		await expect(
 			page.getByRole("heading", { name: "Caixa conectada" }),
 		).toBeVisible();
@@ -78,7 +106,13 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 			confirmar: true,
 			email: "teste@example.com",
 			senha: "senha-de-teste",
-			permissoes: { ler: true, autoEnviar: true, lixeiraVirtual: true },
+			permissoes: {
+				ler: true,
+				autoMover: true,
+				autoApagar: true,
+				autoEnviar: true,
+				lixeiraVirtual: true,
+			},
 			pastas: ["INBOX"],
 		});
 		expect(submitted.host).toBeUndefined();

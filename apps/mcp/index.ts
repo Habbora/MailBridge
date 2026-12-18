@@ -75,7 +75,7 @@ export async function mcp(
 	execute: (name: string, args: unknown) => Promise<CallToolResult>,
 ) {
 	if (req.method !== "POST") return toolUpdates(req, permissions);
-	const server = new McpServer({ name: "mailbridge", version: "4.0.0" });
+	const server = new McpServer({ name: "mailbridge", version: "4.1.0" });
 	for (const {
 		name,
 		operation,

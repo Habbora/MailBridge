@@ -173,6 +173,85 @@ test("ChatGPT web: registro dinâmico, consentimento e PKCE limitam o MCP às pa
 	}
 }, 20000);
 
+test("OAuth mantém a automação de cada autorização separada ao renovar o token", async () => {
+	const s = await fixture();
+	try {
+		const { id, approve, exchange, verifier } = await setupOAuth(s);
+		const grant = async (options = {}) => {
+			const consent = await approve(
+				true,
+				{},
+				{
+					permissoes: {
+						[id]: {
+							ler: false,
+							anexos: false,
+							enviar: false,
+							autoEnviar: false,
+							organizar: true,
+							apagar: true,
+							restaurar: true,
+							rascunhos: false,
+							lixeiraVirtual: true,
+							...options,
+						},
+					},
+					pastas: { [id]: ["INBOX", "Arquivo"] },
+				},
+			);
+			const pair = await exchange({
+				grant_type: "authorization_code",
+				code: consent.get("code")!,
+				code_verifier: verifier,
+				redirect_uri,
+			});
+			expect(pair.status).toBe(200);
+			return (await pair.json()).refresh_token;
+		};
+		const previous = await grant();
+		const next = await grant({ autoApagar: true, autoMover: false });
+		for (const refresh_token of [previous, next]) {
+			const renewed = await exchange({
+				grant_type: "refresh_token",
+				refresh_token,
+			});
+			expect(renewed.status).toBe(200);
+			const client = new Client({ name: "ChatGPT", version: "1" });
+			try {
+				await client.connect(
+					new StreamableHTTPClientTransport(new URL("/mcp", s.url), {
+						requestInit: {
+							headers: {
+								authorization: "Bearer " + (await renewed.json()).access_token,
+							},
+						},
+					}),
+				);
+				const result = await client.callTool({
+					name: "list_accounts",
+					arguments: {},
+				});
+				expect(result.isError).toBeFalsy();
+				const [item] = Array.isArray(result.content) ? result.content : [];
+				expect(item?.type).toBe("text");
+				expect(item.text).not.toMatch(/virtual|MBVault-/i);
+				expect(JSON.parse(item.text)[0].permissions.sort()).toEqual(
+					[
+						"organize",
+						"trash",
+						"restore",
+						...(refresh_token === next ? ["autoTrash"] : []),
+					].sort(),
+				);
+			} finally {
+				await client.close();
+			}
+		}
+	} finally {
+		await s.stop();
+	}
+}, 20000);
+
 test("OAuth do MCP recusa uma concessão inteira quando uma das caixas pertence a outro usuário ou espaço", async () => {
 	const s = await fixture(undefined, true);
 	try {

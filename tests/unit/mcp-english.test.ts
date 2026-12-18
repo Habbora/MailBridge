@@ -108,6 +108,35 @@ function translate(data: unknown) {
 	return JSON.parse(item.text);
 }
 
+test("o catálogo informa a execução por caixa sem expor a configuração privada da lixeira", () => {
+	const tools = describeTools(full);
+	for (const [tool, permission] of [
+		["move_messages", "autoMove"],
+		["move_to_trash", "autoTrash"],
+	]) {
+		const spec = tools.find((t) => t.name === tool)!;
+		expect(spec.description).toContain(permission);
+		expect(spec.description).toContain("immediately");
+		expect(spec.description).toContain("approval");
+		expect(spec.inputSchema.properties).not.toHaveProperty(permission);
+	}
+	expect(
+		tools.find((t) => t.name === "restore_messages")!.description,
+	).toContain("must approve");
+	expect(JSON.stringify(tools)).not.toMatch(/MBVault-|virtual/i);
+	expect(
+		translate({
+			permissoes: ["autoMover", "autoApagar", "lixeiraVirtual"],
+			virtual: "MBVault-private",
+			especiais: { lixeira: "Trash" },
+			previa: { lixeiraVirtual: true, destino: "Lixeira" },
+		}),
+	).toEqual({
+		permissions: ["autoMove", "autoTrash"],
+		preview: { destination: "Lixeira" },
+	});
+});
+
 test("a tradução MCP preserva caminhos, trechos, anexos e valores reais que coincidem com termos do protocolo", () => {
 	const text = "Aguardando aprovação no painel";
 	const original = {

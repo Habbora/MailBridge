@@ -30,8 +30,12 @@ export const boxPermissions = z
 		rascunhos: z.boolean(),
 		enviar: z.boolean(),
 		autoEnviar: z.boolean(),
+		autoMover: z.boolean().optional(),
+		autoApagar: z.boolean().optional(),
 	})
 	.strict()
+	.refine((p) => !p.autoMover || p.organizar)
+	.refine((p) => !p.autoApagar || p.apagar)
 	.refine((p) => !p.autoEnviar || p.enviar);
 export const agente = z
 	.object({

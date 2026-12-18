@@ -46,6 +46,8 @@ export type BoxPermissions = {
 	rascunhos: boolean;
 	enviar: boolean;
 	autoEnviar: boolean;
+	autoMover?: boolean;
+	autoApagar?: boolean;
 };
 export interface Agent {
 	ownerId?: string;

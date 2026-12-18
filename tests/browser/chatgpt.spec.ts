@@ -49,7 +49,19 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		).toBeLessThanOrEqual(320);
 		await page.getByLabel("teste@example.com").check();
 		await expect(page.getByLabel("Ler corpo das mensagens")).not.toBeChecked();
-		await page.getByLabel("Apagar (mover para a lixeira)").check();
+		const autoMove = page.getByLabel("Mover entre pastas sem aprovação");
+		const autoTrash = page.getByLabel("Mover para a lixeira sem aprovação");
+		await expect(autoMove).toHaveCount(0);
+		await expect(autoTrash).toHaveCount(0);
+		const trash = page.getByLabel("Apagar (mover para a lixeira)");
+		await trash.check();
+		await expect(autoTrash).not.toBeChecked();
+		await autoTrash.check();
+		await trash.uncheck();
+		await expect(autoTrash).toHaveCount(0);
+		await trash.check();
+		await expect(autoTrash).not.toBeChecked();
+		await autoTrash.check();
 		await expect(page.getByLabel("Usar lixeira virtual")).toBeChecked();
 		await page.getByLabel("Usar lixeira virtual").uncheck();
 		await page.getByText("Pastas de teste@example.com").click();
@@ -71,6 +83,7 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await all.check();
 		await expect(page.getByLabel("Ler corpo das mensagens")).not.toBeChecked();
 		await page.getByLabel("Criar pastas e mover mensagens").check();
+		await expect(autoMove).not.toBeChecked();
 		await page.getByLabel("Salvar rascunhos sem enviar").check();
 		const draftFolder = page.getByRole("combobox", { name: /Rascunhos/i });
 		const trashFolder = page.getByRole("combobox", { name: /Lixeira/i });
@@ -84,17 +97,38 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await expect(
 			page.getByLabel("Propor envios e respostas"),
 		).not.toBeChecked();
+		const consent = page.getByText("Autorizar ChatGPT");
+		const prompts: string[] = [];
+		page.on("dialog", (dialog) => {
+			prompts.push(dialog.message());
+			return prompts.length === 1 ? dialog.dismiss() : dialog.accept();
+		});
+		const requests: string[] = [];
+		page.on("request", (req) => requests.push(req.url()));
+		await consent.click();
+		await expect.poll(() => prompts.length).toBe(1);
+		expect(prompts[0]).toContain("teste@example.com");
+		expect(prompts[0]).toContain("Mover para a lixeira sem aprovação");
+		expect(prompts[0]).not.toContain("Mover entre pastas");
+		expect(requests).not.toContain(url + "api/oauth/consent");
 		const request = page.waitForRequest(url + "api/oauth/consent");
-		await page.getByText("Autorizar ChatGPT").click();
+		await consent.click();
 		const data = (await request).postDataJSON();
+		expect(prompts).toHaveLength(2);
 		expect(data.pastas).toEqual({
 			[data.contas[0]]: paths,
 		});
 		expect(data.especiais).toEqual({
 			[data.contas[0]]: { rascunhos: "Drafts", lixeira: "Trash" },
 		});
-		expect(data.permissoes[data.contas[0]].organizar).toBe(true);
-		expect(data.permissoes[data.contas[0]].enviar).toBe(false);
+		expect(data.permissoes[data.contas[0]]).toMatchObject({
+			organizar: true,
+			autoMover: false,
+			apagar: true,
+			autoApagar: true,
+			lixeiraVirtual: false,
+			enviar: false,
+		});
 		await page.waitForURL(redirect_uri + "?**", { timeout: 6000 });
 		expect(new URL(page.url()).searchParams.get("code")).toBeTruthy();
 	} finally {

@@ -17,6 +17,8 @@ const views = [
 		mailboxes: "Mailboxes",
 		agents: "Agents",
 		full: "Full control",
+		autoMove: "Move between folders without approval",
+		autoTrash: "Move to trash without approval",
 		automatic: "Allow automatic sending",
 		trash: "Use virtual trash",
 		account: "My account",
@@ -36,6 +38,8 @@ const views = [
 		mailboxes: "Buzones",
 		agents: "Agentes",
 		full: "Control total",
+		autoMove: "Mover entre carpetas sin aprobación",
+		autoTrash: "Mover a la papelera sin aprobación",
 		automatic: "Permitir el envío automático",
 		trash: "Usar papelera virtual",
 		account: "Mi cuenta",
@@ -55,6 +59,8 @@ const views = [
 		mailboxes: "Contas",
 		agents: "Agentes",
 		full: "Controle total",
+		autoMove: "Mover entre pastas sem aprovação",
+		autoTrash: "Mover para a lixeira sem aprovação",
 		automatic: "Permitir envio automático",
 		trash: "Usar lixeira virtual",
 		account: "Minha conta",
@@ -174,6 +180,11 @@ test("idioma do navegador e escolha persistida na página pública, login, paine
 				await expect(
 					page.getByRole("checkbox", { name, exact: true }),
 				).toBeChecked();
+			for (const name of [view.autoMove, view.autoTrash]) {
+				const permission = page.getByRole("checkbox", { name, exact: true });
+				await expect(permission).toBeVisible();
+				await expect(permission).not.toBeChecked();
+			}
 			await checkWidth(view.lang + " permissions");
 			if (view.lang === "pt-BR") {
 				await page.goBack();

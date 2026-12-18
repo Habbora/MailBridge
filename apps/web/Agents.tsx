@@ -1,7 +1,10 @@
 import { t } from "./i18n";
 import { BoxEditor, envelopes } from "./BoxPermissions";
 import { Button } from "./components/ui/button";
-import type { DashboardState } from "../../packages/core/models";
+import type {
+	BoxPermissions,
+	DashboardState,
+} from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
 import { ShieldCheck } from "lucide-react";
 import { ChatGPTSetup, PluginDownload } from "./ChatGPTSetup";
@@ -12,6 +15,13 @@ import {
 	FolderAccess,
 	FolderRoleSummary,
 } from "./FolderAccess";
+function automaticActions(p: BoxPermissions) {
+	return [
+		p.autoMover && t("Mover entre pastas sem aprovação"),
+		p.autoApagar && t("Mover para a lixeira sem aprovação"),
+		p.autoEnviar && t("Enviar sem aprovação"),
+	].filter((action): action is string => !!action);
+}
 export function Agents({
 	data,
 	controls,
@@ -154,12 +164,12 @@ export function Agents({
 															? t(" · Lixeira virtual")
 															: t(" · Lixeira real"))}{" "}
 													{p.enviar && t(" · Propostas")}{" "}
-													{p.autoEnviar && (
-														<strong className="text-amber-800">
-															{" "}
-															{t("· Autoenvio")}
+													{automaticActions(p).map((action) => (
+														<strong key={action} className="text-amber-800">
+															{" · "}
+															{action}
 														</strong>
-													)}
+													))}
 												</p>
 											);
 										})}
@@ -212,16 +222,21 @@ export function Agents({
 						const permissoes = Object.fromEntries(
 							v.contas.map((id) => [id, v.permissoes[id] ?? envelopes]),
 						);
-						const automatic = v.contas
-							.filter((id) => permissoes[id].autoEnviar)
-							.map(email);
+						const automatic = v.contas.flatMap((id) => {
+							const actions = automaticActions(permissoes[id]);
+							return actions.length
+								? [(email(id) ?? id) + " — " + actions.join(", ")]
+								: [];
+						});
 						if (
 							automatic.length &&
 							!confirm(
-								t(
-									"Permitir que o agente envie sem aprovação pelo painel nas caixas {boxes}?",
-									{ boxes: automatic.join(", ") },
-								),
+								[
+									t(
+										"Permitir que o agente execute estas ações imediatamente, sem aprovação no painel?",
+									),
+									...automatic,
+								].join("\n\n"),
 							)
 						)
 							return;
@@ -332,7 +347,7 @@ export function Agents({
 						))}
 					<small>
 						{t(
-							"Alterações de pastas, mensagens e rascunhos passam pelo painel. Para editar um rascunho, habilite também Apagar.",
+							"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.",
 						)}
 					</small>
 					<Button disabled={busy || (!manager && !contas.length)}>

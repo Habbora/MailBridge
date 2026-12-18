@@ -32,8 +32,19 @@ export function permissionsFor(agent: Agent, conta?: string): Permissions {
 		restaurar: list.some((p) => p.restaurar),
 		editar: list.some((p) => p.rascunhos && p.apagar),
 		autoEnviar: list.some((p) => p.enviar && p.autoEnviar),
+		autoMover: list.some((p) => p.organizar && p.autoMover === true),
+		autoApagar: list.some((p) => p.apagar && p.autoApagar === true),
 		gerenciar: !!agent.gerenciar,
 	};
+}
+// Aggregated capabilities describe the catalog, never a grant to execute a change.
+export function automaticChange(agent: Agent, name: string, conta: string) {
+	if (!conta || (name !== "mover_mensagens" && name !== "mover_para_lixeira"))
+		return false;
+	const p = permissionsFor(agent, conta);
+	return name === "mover_mensagens"
+		? p.autoMover === true
+		: p.autoApagar === true;
 }
 export function virtualKey(agent: Agent, conta: string) {
 	const p = agent.permissoes?.[conta];

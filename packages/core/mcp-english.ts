@@ -2,8 +2,13 @@
 const review =
 	" Show the preview to the user. The owner must approve the change in the dashboard.";
 const batch =
-	" Specify 1 to 50 exact UIDs from one folder and an authorized destination." +
-	review;
+	" Specify 1 to 50 exact UIDs from one folder and an authorized destination.";
+function movePolicy(permission: string) {
+	return (
+		batch +
+		` Check list_accounts first. This runs immediately if the account has ${permission}. Otherwise show the preview for dashboard approval. Check status and partial before retrying. Never retry automatically.`
+	);
+}
 const tools: Record<string, readonly [string, string]> = {
 	contas: [
 		"list_accounts",
@@ -38,14 +43,20 @@ const tools: Record<string, readonly [string, string]> = {
 		"create_folder",
 		"Propose creating a previously authorized folder." + review,
 	],
-	mover_mensagens: ["move_messages", "Propose moving messages." + batch],
+	mover_mensagens: [
+		"move_messages",
+		"Move messages between non-trash folders." + movePolicy("autoMove"),
+	],
 	mover_para_lixeira: [
 		"move_to_trash",
-		"Propose moving messages to the authorized trash folder." + batch,
+		"Move messages to the authorized trash folder without permanent deletion." +
+			movePolicy("autoTrash"),
 	],
 	restaurar: [
 		"restore_messages",
-		"Propose restoring messages from the authorized trash folder." + batch,
+		"Propose restoring messages using the current uidValidity and UIDs in the authorized trash folder." +
+			batch +
+			review,
 	],
 	salvar_rascunho: [
 		"save_draft",

@@ -65,8 +65,10 @@ test("documentação pública isolada do painel e do backend", async ({
 			anexos: true,
 			enviar: true,
 			organizar: true,
+			autoMover: true,
 			rascunhos: true,
 			apagar: true,
+			autoApagar: true,
 			restaurar: true,
 			editar: true,
 			autoEnviar: true,
@@ -140,6 +142,8 @@ test("documentação pública isolada do painel e do backend", async ({
 		const text = await guide.text();
 		for (const t of schema.tools) expect(text).toContain(t.name);
 		expect(text).toContain("nextCursor");
+		expect(text).toContain("autoMove");
+		expect(text).toContain("autoTrash");
 		expect(text).not.toMatch(
 			/\b(?:listar_pastas|proximoCursor|propor_resposta|enviar_email)\b/,
 		);
