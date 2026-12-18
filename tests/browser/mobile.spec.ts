@@ -34,11 +34,13 @@ test("navegação por toque e atualização do plugin sem recarregar o painel", 
 			).toBeLessThanOrEqual(page.viewportSize()!.width);
 		};
 		await page.clock.install();
-		await page.goto(new URL("/app",url).href);
+		await page.goto(new URL("/app", url).href);
 		await button("Usar token administrativo").tap();
 		await page.getByLabel("Token administrativo").fill(admin);
 		await button("Entrar").tap();
-		await expect(page.getByText(email, { exact: true })).toBeVisible();
+		await expect(
+			page.getByRole("article").getByText(email, { exact: true }),
+		).toBeVisible();
 		await checkWidth();
 		await button("Editar").tap();
 		const dialog = page.getByRole("dialog", { name: "Editar conta" });

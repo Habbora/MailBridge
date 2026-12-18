@@ -10,6 +10,7 @@ import {
 	type Mailbox,
 	type MailAlert,
 	type AuditEvent,
+	type ConnectionAttempt,
 } from "../core/models";
 import { pgTable, uuid, text, bigserial, bigint } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -49,6 +50,15 @@ const audit = pgTable("audit", {
 });
 const auditContext = (tenant: string, ownerId: string) =>
 	"audit:" + tenant + ":" + ownerId;
+const attempts = pgTable("connection_attempts", {
+	seq: bigserial({ mode: "number" }).primaryKey(),
+	tenant: uuid().notNull(),
+	ownerId: uuid("owner_id").notNull(),
+	payload: text().notNull(),
+});
+const attemptContext = (tenant: string, ownerId: string) =>
+	"connection:" + tenant + ":" + ownerId;
+const historyLimit = 50;
 export const root = "00000000-0000-4000-8000-000000000001";
 import type { State } from "../core/models";
 export type { State } from "../core/models";
@@ -346,7 +356,12 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			await platform.mailboxChanges(tx, id, prev.contas, state.contas);
 			for (const c of state.contas) {
 				const old = prev.contas.find((x) => x.id === c.id);
-				if (old && (old.email !== c.email || old.host !== c.host))
+				if (
+					old &&
+					(old.email !== c.email ||
+						old.host !== c.host ||
+						(old.usuario || old.email) !== (c.usuario || c.email))
+				)
 					await tx.execute(
 						sql`delete from mail_alerts where tenant=${id} and mailbox=${c.id}`,
 					);
@@ -425,8 +440,67 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			);
 		});
 	}
+	async function connectionAttempts(
+		tenant: string,
+		ownerId: string,
+	): Promise<ConnectionAttempt[]> {
+		const rows = await db
+			.select({ payload: attempts.payload })
+			.from(attempts)
+			.where(and(eq(attempts.tenant, tenant), eq(attempts.ownerId, ownerId)))
+			.orderBy(desc(attempts.seq))
+			.limit(historyLimit);
+		return rows.map((row) =>
+			open(row.payload, attemptContext(tenant, ownerId)),
+		);
+	}
+	async function recordConnection(
+		tenant: string,
+		ownerId: string,
+		entry: ConnectionAttempt,
+	) {
+		if (ownerId !== tenant && (await users.byId(ownerId))?.tenant !== tenant)
+			throw Error("Proprietário incompatível");
+		const {
+			quando,
+			email,
+			host,
+			acao,
+			ok,
+			motivo,
+			duracaoMs,
+			usuarioPersonalizado,
+			total,
+		} = entry;
+		const payload = seal(
+			{
+				quando,
+				email,
+				host,
+				acao,
+				ok,
+				motivo,
+				duracaoMs,
+				usuarioPersonalizado,
+				total,
+			},
+			attemptContext(tenant, ownerId),
+		);
+		await db.transaction(async (tx) => {
+			await tx
+				.select({ id: tenants.id })
+				.from(tenants)
+				.where(eq(tenants.id, tenant))
+				.for("update");
+			await tx.insert(attempts).values({ tenant, ownerId, payload });
+			await tx.execute(sql`delete from connection_attempts where tenant=${tenant} and owner_id=${ownerId}
+				and seq in (select seq from connection_attempts where tenant=${tenant} and owner_id=${ownerId} order by seq desc offset ${historyLimit})`);
+		});
+	}
 	return {
 		schema,
+		connectionAttempts,
+		recordConnection,
 		auth,
 		platform,
 		alerts,

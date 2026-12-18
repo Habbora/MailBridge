@@ -1,7 +1,8 @@
 import { t, locale } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./lib/api";
+import { api, ConnectionError } from "./lib/api";
+import { connectionMessage } from "./connection-report";
 import { useForm } from "react-hook-form";
 import type {
 	DashboardState,
@@ -54,12 +55,17 @@ export function useDashboard(screen: string) {
 	const resetOAuth = oauth.reset;
 	useEffect(() => {
 		resetAgent();
-		resetOAuth();
+		if (screen !== "accounts") resetOAuth();
 		setKey("");
 	}, [screen, resetAgent, resetOAuth]);
 	// Do not put IMAP passwords, OAuth tickets or one-time agent tokens in
 	// React Query's mutation history, even while the dashboard stays mounted.
-	async function run(path: string, data: unknown, done?: () => void) {
+	async function run(
+		path: string,
+		data: unknown,
+		done?: () => void,
+		onError: (message: string) => void = notify,
+	) {
 		if (submitting.current) return;
 		submitting.current = true;
 		setBusy(true);
@@ -105,7 +111,8 @@ export function useDashboard(screen: string) {
 					: t("Operação concluída."),
 			);
 		} catch (e) {
-			if (e instanceof Error) notify(e.message);
+			if (e instanceof ConnectionError) onError(connectionMessage(e.motivo));
+			else if (e instanceof Error) onError(e.message);
 		} finally {
 			submitting.current = false;
 			setBusy(false);

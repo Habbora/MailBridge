@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useState, useRef, useEffect, useId, type ReactNode } from "react";
 import type {
 	DashboardState,
 	ProviderTemplate,
@@ -86,6 +86,35 @@ export function ServerFields({ settings }: { settings?: Settings }) {
 		</>
 	);
 }
+export function ImapUsernameField({ defaultValue }: { defaultValue?: string }) {
+	const hint = useId();
+	return (
+		<div className="space-y-1">
+			<label>
+				{t("Usuário IMAP")}
+				<input
+					type="text"
+					name="usuario"
+					defaultValue={defaultValue}
+					maxLength={254}
+					pattern={"[^\\p{Cc}\\u202a-\\u202e\\u2066-\\u2069]*"}
+					title={t("Use até 254 caracteres, sem caracteres de controle.")}
+					placeholder={t("Ex. joao ou EMPRESA\\joao")}
+					autoCapitalize="none"
+					autoCorrect="off"
+					autoComplete="off"
+					spellCheck={false}
+					aria-describedby={hint}
+				/>
+			</label>
+			<small id={hint} className="block">
+				{t(
+					"Opcional. Use o login do provedor, com ou sem @. Se deixar em branco, o IMAP e o SMTP usarão o e-mail da caixa.",
+				)}
+			</small>
+		</div>
+	);
+}
 export function AccountForm({
 	account,
 	controls,
@@ -97,6 +126,11 @@ export function AccountForm({
 }) {
 	const models = controls.d?.modelos ?? [];
 	const [selected, select] = useState<ProviderTemplate>();
+	const [failure, setFailure] = useState("");
+	const feedback = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (failure) feedback.current?.scrollIntoView({ block: "nearest" });
+	}, [failure]);
 	const current = models.find((m) => m.id === selected?.id);
 	if (account?.provider)
 		return (
@@ -142,16 +176,21 @@ export function AccountForm({
 				e.preventDefault();
 				const form = e.currentTarget;
 				const data = Object.fromEntries(new FormData(form));
+				data.usuario = String(data.usuario ?? "").trim();
 				if (
 					account &&
-					(data.email !== account.email || data.host !== account.host) &&
+					(data.email !== account.email ||
+						data.host !== account.host ||
+						(data.usuario || data.email) !==
+							(account.usuario || account.email)) &&
 					!confirm(
 						t(
-							"Trocar o e-mail ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?",
+							"Trocar o e-mail, o usuário IMAP ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?",
 						),
 					)
 				)
 					return;
+				setFailure("");
 				controls.run(
 					account ? "conta/editar" : "conta",
 					{ ...data, id: account?.id },
@@ -159,6 +198,7 @@ export function AccountForm({
 						form.reset();
 						done?.();
 					},
+					setFailure,
 				);
 			}}
 		>
@@ -169,10 +209,11 @@ export function AccountForm({
 					value={current?.id ?? ""}
 					onChange={(e) => {
 						select(models.find((m) => m.id === e.target.value));
-						const input = e.currentTarget.form?.elements.namedItem(
-							"senha",
-						) as HTMLInputElement;
-						if (input) input.value = "";
+						setFailure("");
+						for (const name of ["usuario", "senha"]) {
+							const input = e.currentTarget.form?.elements.namedItem(name);
+							if (input instanceof HTMLInputElement) input.value = "";
+						}
 					}}
 				>
 					<option value="">
@@ -206,9 +247,16 @@ export function AccountForm({
 					name="email"
 					required
 					type="email"
+					maxLength={254}
+					placeholder={t("joao@example.com")}
+					autoCapitalize="none"
+					autoCorrect="off"
+					autoComplete="email"
+					spellCheck={false}
 					defaultValue={account?.email}
 				/>
 			</label>
+			<ImapUsernameField defaultValue={account?.usuario} />
 			<label>
 				{t("Senha IMAP ou de aplicativo")}
 				<input
@@ -222,7 +270,7 @@ export function AccountForm({
 			<small>
 				{account
 					? t(
-							"Ao trocar o e-mail ou o servidor de destino, informe a senha novamente. Revogue os agentes antes de trocar o endereço ou servidor.",
+							"Para trocar o e-mail, o usuário IMAP ou os servidores, revogue o acesso dos agentes a esta caixa e informe a senha novamente.",
 						)
 					: t(
 							"Confira os servidores antes de enviar as credenciais. Ao conectar, o MailBridge envia um aviso de segurança para esta caixa usando o SMTP da instalação ou da própria conta. Sem SMTP, o aviso não será enviado.",
@@ -231,6 +279,23 @@ export function AccountForm({
 			<Button disabled={controls.busy}>
 				{account ? t("Testar IMAP e salvar") : t("Testar IMAP e adicionar")}
 			</Button>
+			{failure && (
+				<div
+					role="alert"
+					ref={feedback}
+					className="mt-3 rounded-lg bg-amber-50 p-3 text-sm leading-relaxed text-amber-950"
+				>
+					{failure}
+					{!account && (
+						<a
+							href="#historico-conexoes"
+							className="block mt-2 font-medium underline"
+						>
+							{t("Ver histórico de conexões")}
+						</a>
+					)}
+				</div>
+			)}
 		</form>
 	);
 }

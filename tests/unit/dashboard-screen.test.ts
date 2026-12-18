@@ -129,7 +129,7 @@ test("cada tela recebe apenas seus dados e contadores do dono, mantendo o estado
 			expect((await post("estado", { screen })).status).toBe(400);
 		}
 		const scopes: Record<string, string[]> = {
-			accounts: ["contas", "modelos", "oauth"],
+			accounts: ["conexoes", "contas", "modelos", "oauth"],
 			agents: ["contas", "agentes"],
 			consent: ["contas"],
 			approvals: ["contas", "agentes", "fila"],

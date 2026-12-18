@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Limite } from "../../packages/core/control";
 import { renovar } from "../../packages/core/providers";
 import type { TenantContext, MailBackend, AccountInput } from "./context";
-import type { Mailbox } from "../../packages/core/models";
+import type { Mailbox, ConnectionAttempt } from "../../packages/core/models";
+import { ConnectionFailure, reportConnection } from "./connection-report";
 import { type connectionNotices, noticeMessages } from "./connection-notice";
 export function mailboxes(
 	{ repo, tenant, uso }: TenantContext,
@@ -36,13 +37,23 @@ export function mailboxes(
 		op: string,
 		args: unknown[],
 		cache = false,
+		acao?: ConnectionAttempt["acao"],
 	) {
 		return uso.consultar(
 			c.id,
 			op,
 			args,
 			async () => {
-				const dados = await backend(await credencial(c), op, args);
+				const check = async () => {
+					const account = await credencial(c).catch((error) => {
+						if (acao && c.provider) throw new ConnectionFailure("oauth");
+						throw error;
+					});
+					return backend(account, op, args);
+				};
+				const dados = acao
+					? await reportConnection({ repo, tenant }, c, acao, check)
+					: await check();
 				if (c.id && !cache && (op === "status" || op === "monitor"))
 					uso.invalidar(c.id);
 				return dados;
@@ -57,7 +68,13 @@ export function mailboxes(
 		bind?: (s: import("../../packages/db").State, c: Mailbox) => void,
 		recheckSession?: () => Promise<void>,
 	) {
-		const status = await query({ ...c, access_token }, "status", []);
+		const status = await query(
+			{ ...c, access_token },
+			"status",
+			[],
+			false,
+			bind ? "cadastro" : c.provider ? "oauth" : "adicionar",
+		);
 		// OAuth can be revoked while the IMAP server is responding.
 		await recheckSession?.();
 		const added = await change((s) => {
@@ -102,19 +119,19 @@ export function mailboxes(
 	}
 	async function monitor() {
 		for (const c of (await repo.read(tenant)).contas) {
-			let status;
-			try {
-				status = c.avisos
-					? await query(c, "monitor", [c.id, c.avisos])
-					: await query(c, "status", []);
-			} catch (e) {
-				if (e instanceof Limite) continue;
-			}
+			const attempt = c.avisos
+				? query(c, "monitor", [c.id, c.avisos], false, "monitor")
+				: query(c, "status", [], false, "monitor");
+			let status = await attempt.catch((error) =>
+				error instanceof Limite ? error : undefined,
+			);
+			if (status instanceof Limite) continue;
 			await repo.change(tenant, (s, notices) => {
 				const current = s.contas.find((x) => x.id === c.id);
 				if (
 					!current ||
 					current.email !== c.email ||
+					current.usuario !== c.usuario ||
 					current.host !== c.host ||
 					current.senha !== c.senha ||
 					JSON.stringify(current.avisos) !== JSON.stringify(c.avisos)

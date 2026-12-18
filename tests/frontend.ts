@@ -1,5 +1,5 @@
-import { fixture } from "./fixture";
 import type { MailBackend } from "../apps/api/context";
+import { fixture } from "./fixture";
 
 let moved = false;
 const folders: MailBackend = async (box, op, args) => {
@@ -48,5 +48,23 @@ const folders: MailBackend = async (box, op, args) => {
 	};
 };
 
-const s = await fixture(process.env.TEST_FOLDERS === "1" ? folders : undefined);
+const login: MailBackend = async (box, op) => {
+	if (op !== "status") throw Error("Operação inesperada");
+	if (
+		box.host === "imap.fail.example.org" ||
+		!["operador", "DOMINIO\\operador"].includes(box.usuario ?? "")
+	)
+		throw Object.assign(new Error("secret-marker"), {
+			authenticationFailed: true,
+		});
+	return { total: 3, uidValidity: "42", uidNext: 4 };
+};
+
+const s = await fixture(
+	process.env.TEST_IMAP_LOGIN === "1"
+		? login
+		: process.env.TEST_FOLDERS === "1"
+			? folders
+			: undefined,
+);
 console.log(JSON.stringify({ url: s.url.href, admin: s.admin }));

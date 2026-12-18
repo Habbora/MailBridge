@@ -1,3 +1,24 @@
+export interface ConnectionAttempt {
+	quando: string;
+	email: string;
+	host: string;
+	acao: "adicionar" | "editar" | "testar" | "monitor" | "oauth" | "cadastro";
+	ok: boolean;
+	motivo?:
+		| "dns"
+		| "bloqueado"
+		| "tls"
+		| "timeout"
+		| "conexao"
+		| "autenticacao"
+		| "inbox"
+		| "oauth"
+		| "configuracao"
+		| "indisponivel";
+	duracaoMs: number;
+	usuarioPersonalizado: boolean;
+	total?: number;
+}
 export interface Monitor {
 	total: number;
 	uidValidity: string;
@@ -27,6 +48,7 @@ export interface Mailbox {
 	avisos?: AlertSettings;
 	id: string;
 	email: string;
+	usuario?: string;
 	host: string;
 	senha?: string;
 	smtp?: string;
@@ -98,6 +120,7 @@ export function sameMailbox(
 				box.id === expected.id &&
 				assignedMailbox(tenant, ownerId, agent, box) &&
 				box.email === expected.email &&
+				(box.usuario || box.email) === (expected.usuario || expected.email) &&
 				box.host === expected.host &&
 				box.smtp === expected.smtp &&
 				box.porta === expected.porta &&
@@ -187,6 +210,7 @@ export type AgentActivity = {
 	ultimoUsoEm?: string;
 };
 export interface DashboardState {
+	conexoes?: ConnectionAttempt[];
 	modelos: ProviderTemplate[];
 	name: string;
 	counts: {

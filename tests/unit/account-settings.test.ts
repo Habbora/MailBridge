@@ -75,6 +75,7 @@ test("modelos isolados, rotação de senha e nova autorização ao trocar a caix
 		expect((await s.repo.read(owner.id)).contas[0].senha).toBe("original");
 		for (const patch of [
 			{ email: "b@example.com" },
+			{ usuario: "outro" },
 			{ host: "other.example.com" },
 			{ smtp: "other.example.com" },
 			{ porta: 587 },

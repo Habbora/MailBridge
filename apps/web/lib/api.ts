@@ -1,4 +1,13 @@
 import { t, locale, languages } from "../i18n";
+import type { ConnectionAttempt } from "../../../packages/core/models";
+export class ConnectionError extends Error {
+	constructor(
+		readonly motivo: NonNullable<ConnectionAttempt["motivo"]>,
+		fallback: string,
+	) {
+		super(fallback);
+	}
+}
 export async function api(path: string, data: unknown = {}, token = "") {
 	const response = await fetch("/api/" + path, {
 		method: "POST",
@@ -25,6 +34,11 @@ export async function api(path: string, data: unknown = {}, token = "") {
 		location.reload();
 	if (!response.ok) {
 		const reason = result.erro || "Token inválido.";
+		if (
+			typeof result.motivo === "string" &&
+			["conta", "conta/editar", "teste"].includes(path)
+		)
+			throw new ConnectionError(result.motivo, reason);
 		if (
 			response.status === 429 &&
 			typeof result.aguarde === "number" &&

@@ -6,7 +6,7 @@ import { mailboxes } from "../../apps/api/mailboxes";
 import { controle } from "../../packages/core/control";
 import { fixture } from "../fixture";
 
-test("remetente da instalação funciona sem SMTP na caixa, apenas com IMAP autorizado", async () => {
+test("o remetente da instalação exige servidor IMAP confiável e login da própria caixa", async () => {
 	const s = await fixture();
 	const redis = new Redis();
 	try {
@@ -54,7 +54,26 @@ test("remetente da instalação funciona sem SMTP na caixa, apenas com IMAP auto
 			email: "other@example.com",
 		});
 		expect(denied.avisoConexao).toBe("sem_smtp");
+		const custom = {
+			...account,
+			usuario: "DOMINIO\\operador",
+			email: "financeiro@trusted.example",
+		};
+		expect((await add(custom)).avisoConexao).toBe("sem_smtp");
 		expect(sent).toHaveLength(1);
+		const ownSmtp = {
+			...custom,
+			email: "suporte@trusted.example",
+			smtp: "smtp.trusted.example",
+			porta: 465,
+		};
+		expect((await add(ownSmtp)).avisoConexao).toBe("enviado");
+		expect(sent).toHaveLength(2);
+		const [from, notice] = sent[1];
+		expect(from).toMatchObject(ownSmtp);
+		expect(notice.para).toBe(ownSmtp.email);
+		expect(JSON.stringify(notice)).not.toContain("operador");
+		expect(JSON.stringify(notice)).not.toContain(ownSmtp.senha);
 		expect(
 			JSON.stringify([await repo.read(tenant, true), result, sent[0][1]]),
 		).not.toContain(env.MAILBRIDGE_NOTICE_PASSWORD);

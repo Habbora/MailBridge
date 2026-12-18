@@ -128,7 +128,11 @@ Leia os envelopes em `messages` e siga a paginação por `nextCursor`. A [API do
 
 Em **Contas → Provedores**, crie, altere ou exclua seus modelos pessoais. Cada modelo contém nome, servidor IMAP (TLS 993), SMTP opcional e porta de envio (587 ou 465). O formulário copia os campos ao selecionar o modelo. As contas já cadastradas mantêm suas configurações mesmo se o modelo for removido.
 
-Use **Editar** para testar a caixa e trocar a senha preservando o identificador e as permissões dos agentes. Para mudar o endereço ou os servidores de destino, resolva as propostas pendentes, revogue os acessos concedidos à caixa e autorize os agentes novamente após a troca. O teste valida o IMAP. Para Google e Microsoft via OAuth, use **Reautorizar**.
+Informe o endereço completo da caixa em **E-mail**. Quando o provedor pedir um login diferente, preencha **Usuário IMAP** com o valor fornecido, como `joao` ou `EMPRESA\joao`. O IMAP e o SMTP com senha usam esse login. Se o campo ficar vazio, ambos usam o endereço de e-mail. O remetente continua sendo o endereço da caixa. Para Google e Microsoft via OAuth, use **Reautorizar**.
+
+Use **Editar** para testar a caixa e trocar a senha preservando o identificador e as permissões dos agentes. Para mudar o endereço, o login ou os servidores de destino, resolva as propostas pendentes, revogue os acessos concedidos à caixa e autorize os agentes novamente após a troca.
+
+Em **Contas → Histórico de conexões**, filtre por endereço, servidor ou resultado. O painel guarda as últimas 50 tentativas IMAP por usuário, inclusive falhas antes de salvar a caixa. Cada registro mostra horário local, duração, tipo de login e o resultado do teste da caixa de entrada. Em caso de falha, consulte a orientação para aquele erro. O monitor automático registra apenas mudanças entre falha e sucesso. O teste não verifica o envio por SMTP. Os registros são criptografados e omitem o login personalizado, senhas, tokens e respostas brutas do servidor.
 
 ### Acesso ao painel
 
@@ -166,7 +170,7 @@ Guarde o token exibido uma vez e entre com ele no mesmo painel. Cada espaço cri
 
 O superadministrador pode configurar um SMTP em **Uso e limites** ou usar as variáveis abaixo. A configuração salva no painel tem prioridade. A fila institucional permite até cinco tentativas. O aviso inicial é limitado a três solicitações por destinatário por dia. As caixas sem SMTP institucional podem usar o SMTP da própria conta para o aviso inicial legado. O painel oferece confirmação para caixas antigas, sem disparar avisos retroativos.
 
-A confirmação da caixa libera aviso de desconexão e resumo semanal às segundas às 9h de Fortaleza. O endereço verificado do próprio titular e servidores IMAP explicitamente confiáveis dispensam o clique inicial. Mantenha a lista de confiança vazia para servidores que não comprovem a identidade do endereço completo.
+A confirmação da caixa libera aviso de desconexão e resumo semanal às segundas às 9h de Fortaleza. O endereço verificado do próprio titular dispensa o clique inicial. Servidores IMAP explicitamente confiáveis também dispensam o clique quando o login é o próprio endereço da caixa. Mantenha a lista de confiança vazia para servidores que não comprovem a identidade do endereço completo.
 
 | Variável | Valor |
 | --- | --- |

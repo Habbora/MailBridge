@@ -11,7 +11,12 @@ import { mailboxes } from "../../apps/api/mailboxes";
 import { controle } from "../../packages/core/control";
 import { token } from "../../packages/core/crypto";
 import { fluxo } from "../../packages/core/providers";
-import type { Agent, BoxPermissions, State } from "../../packages/core/models";
+import type {
+	Agent,
+	BoxPermissions,
+	ConnectionAttempt,
+	State,
+} from "../../packages/core/models";
 
 const profile = {
 	nome: "Pessoal",
@@ -177,7 +182,19 @@ function setup() {
 	};
 	const redis = new Redis();
 	const user = { active: true, tenant };
+	const attempts: {
+		tenant: string;
+		ownerId: string;
+		entry: ConnectionAttempt;
+	}[] = [];
 	const repo = {
+		recordConnection: async (
+			tenant: string,
+			ownerId: string,
+			entry: ConnectionAttempt,
+		) => {
+			attempts.push({ tenant, ownerId, entry });
+		},
 		users: { byId: async (id: string) => (id === ownerId ? user : undefined) },
 		activeAgent: async (_tenant: string, id: string) =>
 			state.agentes.find((a) => a.id === id),
@@ -232,6 +249,7 @@ function setup() {
 		post,
 		redis,
 		service,
+		attempts,
 		operations,
 		servers,
 		network,
@@ -267,11 +285,20 @@ test("link de uso único só conecta após aprovação do dono, sem expor a senh
 			s.post("conectar", { ...input, codigo, host: "outro.example.com" }),
 		).rejects.toThrow();
 		expect(s.operations).toEqual([]);
+		const form = { ...input, codigo, usuario: "operador" };
 		const replies = await Promise.all([
-			s.post("conectar", { ...input, codigo }),
-			s.post("conectar", { ...input, codigo }),
+			s.post("conectar", form),
+			s.post("conectar", form),
 		]);
 		expect(replies.filter((r) => r.ok)).toHaveLength(1);
+		expect(s.state.contas[0].usuario).toBe(form.usuario);
+		expect(s.attempts).toHaveLength(1);
+		expect(s.attempts[0]).toMatchObject({
+			ownerId: s.ownerId,
+			tenant: s.tenant,
+			entry: { acao: "cadastro", ok: true, usuarioPersonalizado: true },
+		});
+		expect(JSON.stringify(s.attempts)).not.toMatch(/operador|senha-secreta/);
 		expect(s.operations).toEqual(["status"]);
 		expect(s.servers).toEqual([profile.host, profile.smtp]);
 		expect(s.state.contas).toHaveLength(1);
@@ -454,6 +481,11 @@ test("OAuth usa somente servidores predefinidos e mantém o vínculo com o geren
 			),
 		).rejects.toThrow();
 		expect(s.state.contas[0].smtp).toBeUndefined();
+		expect(s.attempts[0].entry).toMatchObject({
+			acao: "cadastro",
+			ok: true,
+			usuarioPersonalizado: false,
+		});
 		expect(s.state.agentes[0].contas).toEqual([s.state.contas[0].id]);
 	} finally {
 		mock.mockRestore();

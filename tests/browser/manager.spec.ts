@@ -59,6 +59,9 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 		await expect(share).not.toBeChecked();
 		await confirm.check();
 		await page.getByLabel("E-mail da caixa").fill("teste@example.com");
+		await page
+			.getByLabel("Usuário IMAP", { exact: true })
+			.fill("usuario-curto");
 		await page.getByLabel("Senha IMAP").fill("senha-de-teste");
 		await share.check();
 		await page.getByLabel("Controle total").check();
@@ -105,6 +108,7 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 			codigo,
 			confirmar: true,
 			email: "teste@example.com",
+			usuario: "usuario-curto",
 			senha: "senha-de-teste",
 			permissoes: {
 				ler: true,
@@ -116,6 +120,7 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 			pastas: ["INBOX"],
 		});
 		expect(submitted.host).toBeUndefined();
+		expect(visited.join(" ")).not.toContain("usuario-curto");
 		expect(visited.join(" ")).not.toContain("senha-de-teste");
 		expect(visited.join(" ")).not.toContain(codigo);
 	} finally {

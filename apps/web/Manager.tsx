@@ -9,6 +9,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import type { ProviderTemplate } from "../../packages/core/models";
+import { ImapUsernameField } from "./AccountForm";
 import { BoxEditor, readOnly } from "./BoxPermissions";
 import { Button } from "./components/ui/button";
 import { api } from "./lib/api";
@@ -99,7 +100,7 @@ export function ManagerConnection() {
 			if (
 				share &&
 				(pastas.length > 100 ||
-					pastas.some((p) => /[*%\x00-\x1f\x7f]|MBVault-/i.test(p)) ||
+					pastas.some((p) => /[*%\p{Cc}]|MBVault-/iu.test(p)) ||
 					[drafts, trash].some((path) => path.toUpperCase() === "INBOX") ||
 					(drafts && drafts === trash))
 			) {
@@ -119,7 +120,10 @@ export function ManagerConnection() {
 					codigo,
 					confirmar: form.has("confirmar"),
 					email: String(form.get("email")).trim(),
-					...(!oauth && { senha: form.get("senha") }),
+					...(!oauth && {
+						usuario: String(form.get("usuario") ?? "").trim() || undefined,
+						senha: form.get("senha"),
+					}),
 					...(share && {
 						permissoes: rights,
 						pastas,
@@ -239,21 +243,27 @@ export function ManagerConnection() {
 									type="email"
 									maxLength={254}
 									required
+									placeholder={t("joao@example.com")}
 									autoCapitalize="none"
-									autoComplete="username"
+									autoCorrect="off"
+									spellCheck={false}
+									autoComplete={oauth ? "username" : "email"}
 								/>
 							</label>
 							{!oauth && (
-								<label>
-									{t("Senha IMAP ou de aplicativo")}
-									<input
-										name="senha"
-										type="password"
-										required
-										maxLength={2048}
-										autoComplete="new-password"
-									/>
-								</label>
+								<>
+									<ImapUsernameField />
+									<label>
+										{t("Senha IMAP ou de aplicativo")}
+										<input
+											name="senha"
+											type="password"
+											required
+											maxLength={2048}
+											autoComplete="new-password"
+										/>
+									</label>
+								</>
 							)}
 							{preview.oauth && (
 								<Button

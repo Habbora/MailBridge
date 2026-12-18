@@ -10,8 +10,15 @@ export const en: Record<string, string> = {
 		"After granting access, close this window and select Refresh.",
 	"Confira a configuração OAuth.": "Check the OAuth settings.",
 	"Autorizar novamente": "Reauthorize account",
-	"Trocar o e-mail ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?":
-		"Changing the email address or IMAP server deletes the alerts and filters for this account. Continue?",
+	"joao@example.com": "john@example.com",
+	"Usuário IMAP": "IMAP username",
+	"Use até 254 caracteres, sem caracteres de controle.":
+		"Use up to 254 characters without control characters.",
+	"Ex. joao ou EMPRESA\\joao": "e.g. john or COMPANY\\john",
+	"Opcional. Use o login do provedor, com ou sem @. Se deixar em branco, o IMAP e o SMTP usarão o e-mail da caixa.":
+		"Optional. Enter your provider’s username, with or without @. Leave blank to use the mailbox email address for IMAP and SMTP.",
+	"Trocar o e-mail, o usuário IMAP ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?":
+		"Changing the email address, IMAP username or IMAP server deletes the alerts and filters for this account. Continue?",
 	"Conectar conta": "Connect account",
 	Provedor: "Provider",
 	"Configuração atual": "Current settings",
@@ -21,8 +28,8 @@ export const en: Record<string, string> = {
 		"Create a template under Providers or enter the servers manually.",
 	"Senha IMAP ou de aplicativo": "IMAP or app password",
 	"Em branco para manter a senha": "Leave blank to keep the current password",
-	"Ao trocar o e-mail ou o servidor de destino, informe a senha novamente. Revogue os agentes antes de trocar o endereço ou servidor.":
-		"Enter your password again if you change the email address or server. Revoke agent access before changing either setting.",
+	"Para trocar o e-mail, o usuário IMAP ou os servidores, revogue o acesso dos agentes a esta caixa e informe a senha novamente.":
+		"To change the email address, IMAP username or servers, revoke agent access to this mailbox and enter the password again.",
 	"Confira os servidores antes de enviar as credenciais. Ao conectar, o MailBridge envia um aviso de segurança para esta caixa usando o SMTP da instalação ou da própria conta. Sem SMTP, o aviso não será enviado.":
 		"Check the servers before submitting your credentials. When you connect the mailbox, MailBridge sends it a security alert using the platform’s or the account’s SMTP server. You won’t receive an alert if neither has SMTP set up.",
 	"Testar IMAP e salvar": "Test IMAP and save",
@@ -196,8 +203,15 @@ export const es: Record<string, string> = {
 		"Tras conceder acceso, cierra esta ventana y pulsa Actualizar.",
 	"Confira a configuração OAuth.": "Revisa la configuración de OAuth.",
 	"Autorizar novamente": "Volver a autorizar",
-	"Trocar o e-mail ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?":
-		"Al cambiar la dirección de correo o el servidor IMAP, se eliminarán los avisos y filtros de esta cuenta. ¿Quieres continuar?",
+	"joao@example.com": "juan@example.com",
+	"Usuário IMAP": "Usuario IMAP",
+	"Use até 254 caracteres, sem caracteres de controle.":
+		"Usa un máximo de 254 caracteres, sin caracteres de control.",
+	"Ex. joao ou EMPRESA\\joao": "Ej. juan o EMPRESA\\juan",
+	"Opcional. Use o login do provedor, com ou sem @. Se deixar em branco, o IMAP e o SMTP usarão o e-mail da caixa.":
+		"Opcional. Introduce el usuario de tu proveedor, con o sin @. Si lo dejas en blanco, IMAP y SMTP usarán la dirección de correo del buzón.",
+	"Trocar o e-mail, o usuário IMAP ou o servidor IMAP apaga os avisos e filtros desta conta. Continuar?":
+		"Al cambiar la dirección de correo, el usuario IMAP o el servidor IMAP, se eliminarán los avisos y filtros de esta cuenta. ¿Quieres continuar?",
 	"Conectar conta": "Conectar cuenta",
 	Provedor: "Proveedor",
 	"Configuração atual": "Configuración actual",
@@ -208,8 +222,8 @@ export const es: Record<string, string> = {
 	"Senha IMAP ou de aplicativo": "Contraseña de IMAP o de aplicación",
 	"Em branco para manter a senha":
 		"Déjalo en blanco para conservar la contraseña",
-	"Ao trocar o e-mail ou o servidor de destino, informe a senha novamente. Revogue os agentes antes de trocar o endereço ou servidor.":
-		"Vuelve a introducir la contraseña si cambias la dirección de correo o el servidor. Revoca el acceso de los agentes antes de hacer el cambio.",
+	"Para trocar o e-mail, o usuário IMAP ou os servidores, revogue o acesso dos agentes a esta caixa e informe a senha novamente.":
+		"Para cambiar la dirección de correo, el usuario IMAP o los servidores, revoca el acceso de los agentes a este buzón y vuelve a introducir la contraseña.",
 	"Confira os servidores antes de enviar as credenciais. Ao conectar, o MailBridge envia um aviso de segurança para esta caixa usando o SMTP da instalação ou da própria conta. Sem SMTP, o aviso não será enviado.":
 		"Comprueba los servidores antes de enviar tus credenciales. Al conectar el buzón, MailBridge te envía un aviso de seguridad mediante el servidor SMTP de la plataforma o de la propia cuenta. Sin SMTP no recibirás el aviso.",
 	"Testar IMAP e salvar": "Probar IMAP y guardar",

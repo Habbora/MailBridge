@@ -10,7 +10,13 @@ const folderRoles = z
 	.strict()
 	.refine(({ rascunhos, lixeira }) => rascunhos !== lixeira);
 export const conta = z.object({
-	email: z.email(),
+	email: z.email().max(254),
+	usuario: z
+		.string()
+		.max(254)
+		.regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]*$/u)
+		.trim()
+		.optional(),
 	host: z.hostname().refine((h) => h.includes(".")),
 	smtp: z.union([z.hostname(), z.literal("")]).optional(),
 	porta: z.coerce

@@ -152,7 +152,9 @@ test("idioma do navegador e escolha persistida na página pública, login, paine
 					exact: true,
 				}),
 			).toBeVisible();
-			await expect(page.getByText(box, { exact: true })).toBeVisible();
+			await expect(
+				page.getByRole("article").getByText(box, { exact: true }),
+			).toBeVisible();
 			await expect(page).toHaveURL(url + "app/accounts");
 			await checkWidth(view.lang + " accounts");
 			await tab(view.account);

@@ -96,12 +96,14 @@ export function adminRoutes(
 						case "accounts":
 							return json({
 								...base,
+								conexoes: await repo.connectionAttempts(tenant, ownerId),
 								modelos: savedTemplates(db, ownerId, tenant).map(
 									({ ownerId, ...model }) => model,
 								),
 								oauth: disponiveis(),
 								contas: db.contas.map((c) => ({
 									...resumo(c),
+									usuario: c.usuario,
 									monitor: c.monitor,
 									smtp: c.smtp,
 									porta: c.porta,
@@ -241,7 +243,7 @@ export function adminRoutes(
 					(c) => c.id === requested,
 				);
 				if (!account || !mine(account)) throw Error();
-				return json(await query(account, "status", []));
+				return json(await query(account, "status", [], false, "testar"));
 			}
 			case "/agente": {
 				const a = agente.parse(body),

@@ -34,3 +34,8 @@ CREATE TABLE IF NOT EXISTS mail_alerts(
  UNIQUE(mailbox,validity,uid)
 );
 CREATE INDEX IF NOT EXISTS mail_alerts_lookup ON mail_alerts(tenant, mailbox, seq DESC);
+CREATE TABLE IF NOT EXISTS connection_attempts(
+ seq bigserial PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ owner_id uuid NOT NULL, payload text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS connection_attempts_owner ON connection_attempts(tenant, owner_id, seq DESC);

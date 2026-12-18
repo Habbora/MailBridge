@@ -48,7 +48,7 @@ export const templateSchema = conta
 			.trim()
 			.min(1)
 			.max(80)
-			.regex(/^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+$/),
+			.regex(/^[^\p{Cc}\u202a-\u202e\u2066-\u2069]+$/u),
 		smtp: conta.shape.smtp.default(""),
 	});
 export function saveTemplate(
@@ -98,6 +98,7 @@ function settings(c: Mailbox) {
 	return JSON.stringify([
 		c.ownerId,
 		c.email,
+		c.usuario,
 		c.host,
 		c.smtp,
 		c.porta,
@@ -120,7 +121,12 @@ export async function editAccount(
 	);
 	if (!old || old.provider)
 		return json({ erro: "Conta indisponível ou gerenciada por OAuth." }, 400);
+	// Older clients omit the field. An explicit empty string restores address login.
+	fields.usuario = (fields.usuario ?? old.usuario) || undefined;
+	const loginChanged =
+		(fields.usuario || fields.email) !== (old.usuario || old.email);
 	const changed =
+		loginChanged ||
 		fields.host !== old.host ||
 		fields.email !== old.email ||
 		(!!fields.smtp &&
@@ -130,14 +136,16 @@ export async function editAccount(
 	const blocked = () =>
 		json(
 			{
-				erro: "Revogue o acesso dos agentes a esta caixa antes de alterar o endereço ou os servidores. Depois da troca, autorize a nova conexão.",
+				erro: "Revogue o acesso dos agentes a esta caixa antes de alterar o endereço, o usuário ou os servidores. Depois da troca, autorize a nova conexão.",
 			},
 			409,
 		);
 	if (isLinked(previous)) return blocked();
 	if (changed && !senha)
 		return json(
-			{ erro: "Informe a senha para alterar o e-mail ou os servidores." },
+			{
+				erro: "Informe a senha para alterar o e-mail, o usuário ou os servidores.",
+			},
 			400,
 		);
 	const candidate = {
@@ -145,7 +153,7 @@ export async function editAccount(
 		ownerId,
 		...conta.parse({ ...fields, senha: senha || old.senha }),
 	};
-	const status = await query(candidate, "status", []);
+	const status = await query(candidate, "status", [], false, "editar");
 	const saved = await repo.change(tenant, (state) => {
 		const current = state.contas.find((c) => c.id === id);
 		if (!current || settings(current) !== settings(old)) throw Error();
@@ -164,9 +172,14 @@ export async function editAccount(
 			state.fila.some((d) => d.conta === id)
 		)
 			return false;
-		if (current.email !== candidate.email || current.host !== candidate.host)
+		if (
+			loginChanged ||
+			current.email !== candidate.email ||
+			current.host !== candidate.host
+		)
 			delete current.avisos;
 		Object.assign(current, candidate, {
+			usuario: candidate.usuario,
 			smtp: candidate.smtp,
 			monitor: { ...status, ok: true, quando: new Date().toISOString() },
 		});
@@ -176,7 +189,7 @@ export async function editAccount(
 	if (!saved)
 		return json(
 			{
-				erro: "Resolva as propostas pendentes desta conta antes de mudar os servidores ou o e-mail.",
+				erro: "Resolva as propostas pendentes desta conta antes de mudar os servidores, o usuário ou o e-mail.",
 			},
 			409,
 		);

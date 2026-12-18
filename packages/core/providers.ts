@@ -241,7 +241,7 @@ export async function enviar(c, draft) {
 		disableUrlAccess: true,
 		auth: c.access_token
 			? { type: "OAuth2", user: c.email, accessToken: c.access_token }
-			: { user: c.email, pass: c.senha },
+			: { user: c.usuario || c.email, pass: c.senha },
 	});
 	try {
 		await transport.sendMail({

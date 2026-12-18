@@ -19,6 +19,7 @@ import {
 } from "../../packages/core/origin";
 import { mcpOAuth } from "./chatgpt";
 import { mailboxes } from "./mailboxes";
+import { ConnectionFailure } from "./connection-report";
 import {
 	finishMailbox,
 	mailboxResult,
@@ -364,6 +365,16 @@ export function app(
 						language,
 					);
 				} catch (e) {
+					if (e instanceof ConnectionFailure)
+						return json({ erro: e.message, motivo: e.motivo }, 400);
+					if (
+						e instanceof z.ZodError &&
+						["/api/conta", "/api/conta/editar"].includes(url.pathname)
+					)
+						return json(
+							{ erro: "Confira os campos.", motivo: "configuracao" },
+							400,
+						);
 					if (e instanceof Limite)
 						return Response.json(
 							{ erro: e.message, aguarde: e.segundos },

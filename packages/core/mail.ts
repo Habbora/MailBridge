@@ -15,7 +15,7 @@ import { attachments, readText } from "./message";
 import { envelope, search, SearchError } from "./search";
 import { folderName, isChange } from "./tools";
 export async function consultar(
-	{ host, email, senha, access_token }: any,
+	{ host, email, usuario, senha, access_token }: any,
 	op,
 	args,
 ) {
@@ -26,7 +26,7 @@ export async function consultar(
 		tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
 		auth: access_token
 			? { user: email, accessToken: access_token }
-			: { user: email, pass: senha },
+			: { user: usuario || email, pass: senha },
 		logger: false,
 		disableAutoIdle: true,
 		connectionTimeout: 15000,
@@ -85,6 +85,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 	)
 		throw Error("use ler UIDVALIDITY UID");
 	await client.connect();
+	let checkingInbox = false;
 	try {
 		if (isChange(action)) {
 			const { organize } = await import("./organization");
@@ -153,6 +154,10 @@ export async function lerCaixa(client, action, args: any[] = []) {
 			throw new SearchError(
 				"Use o caminho completo retornado por listar_pastas.",
 			);
+		checkingInbox =
+			pasta === "INBOX" &&
+			!conta &&
+			(action === "status" || action === "monitor");
 		const lock = await client.getMailboxLock(pasta, { readOnly: true });
 		try {
 			if (!client.mailbox?.readOnly)
@@ -160,6 +165,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 			const box = client.mailbox;
 			if (box.path !== undefined && box.path !== pasta)
 				throw new SearchError("A pasta aberta difere da solicitada.");
+			checkingInbox = false;
 			const status = {
 				total: box.exists,
 				uidValidity: String(box.uidValidity),
@@ -214,6 +220,13 @@ export async function lerCaixa(client, action, args: any[] = []) {
 			lock.release();
 		}
 	} catch (error) {
+		if (checkingInbox) {
+			const code = (error as { code?: string } | null)?.code;
+			if (!code || code === "NotFound")
+				throw Object.assign(Error("INBOX indisponível"), {
+					code: "MAIL_INBOX_UNAVAILABLE",
+				});
+		}
 		// Server diagnostics may echo the physical mailbox name.
 		if (
 			!isChange(action) &&

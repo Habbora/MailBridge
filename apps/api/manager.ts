@@ -44,7 +44,9 @@ const connection = z.object({
 		.strict()
 		.optional(),
 });
-const passwordLink = connection.extend({ senha: conta.shape.senha }).strict();
+const passwordLink = connection
+	.extend({ senha: conta.shape.senha, usuario: conta.shape.usuario })
+	.strict();
 const oauthLink = connection.strict();
 type Grant = Pick<
 	z.infer<typeof connection>,
@@ -386,6 +388,7 @@ export function manager(
 			const mailbox = conta.parse({
 				...details,
 				email,
+				usuario: (form as z.infer<typeof passwordLink>).usuario,
 				senha: (form as z.infer<typeof passwordLink>).senha,
 			});
 			return json({

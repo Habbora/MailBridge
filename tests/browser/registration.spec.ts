@@ -19,7 +19,7 @@ test("cadastro pelo login, aviso de conexão e novo acesso ao espaço pessoal", 
 		const button = (name: string) =>
 			page.getByRole("button", { name, exact: true });
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto(new URL("/app",url).href);
+		await page.goto(new URL("/app", url).href);
 		await button("Criar conta").click();
 		await expect(
 			page.getByRole("heading", { name: "Criar conta" }),
@@ -66,7 +66,9 @@ test("cadastro pelo login, aviso de conexão e novo acesso ao espaço pessoal", 
 			"não há servidor SMTP",
 		);
 		await expect(
-			page.getByText("leitura@example.com", { exact: true }),
+			page
+				.getByRole("article")
+				.getByText("leitura@example.com", { exact: true }),
 		).toBeVisible();
 		await button("Menu").click();
 		await button("Sair").click();
@@ -74,7 +76,7 @@ test("cadastro pelo login, aviso de conexão e novo acesso ao espaço pessoal", 
 		await page.getByLabel("Senha", { exact: true }).fill(password);
 		await button("Entrar").click();
 		await expect(
-			page.getByText("caixa@example.com", { exact: true }),
+			page.getByRole("article").getByText("caixa@example.com", { exact: true }),
 		).toBeVisible();
 		await button("Menu").click();
 		await button("Atividade").click();

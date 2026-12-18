@@ -135,7 +135,8 @@ export function noticeStore(
 		const verified =
 			ready &&
 			!legacy &&
-			(trusted.has(c.host.toLowerCase()) ||
+			((trusted.has(c.host.toLowerCase()) &&
+				(!c.usuario || c.usuario === c.email)) ||
 				(!!c.ownerId &&
 					!!(
 						await rows(
@@ -183,7 +184,10 @@ export function noticeStore(
 		after: Mailbox[],
 	) {
 		const changed = (a: Mailbox, b?: Mailbox) =>
-			!b || b.email !== a.email || b.host !== a.host;
+			!b ||
+			b.email !== a.email ||
+			b.host !== a.host ||
+			(a.usuario || a.email) !== (b.usuario || b.email);
 		const removed = before.filter((c) =>
 			changed(
 				c,

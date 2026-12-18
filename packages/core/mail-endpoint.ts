@@ -52,7 +52,9 @@ export async function mailEndpoint(
 		!records.length ||
 		!records.every((r) => permitted(r.address, allowPrivate))
 	)
-		throw Error("Destino de e-mail não permitido");
+		throw Object.assign(Error("Destino de e-mail não permitido"), {
+			code: "MAIL_DESTINATION_DENIED",
+		});
 	const selected = records.find((r) => r.family === 4) ?? records[0];
 	return { host: selected.address, servername: isIP(name) ? undefined : name };
 }

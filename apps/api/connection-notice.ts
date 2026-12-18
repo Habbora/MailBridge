@@ -91,7 +91,9 @@ export function connectionNotices(
 	): Promise<"enfileirado" | "enviado" | "sem_smtp" | "falha"> {
 		const { id, email, host, smtp, porta, senha } = account;
 		const from: AccountInput =
-			sender && trusted.has(host.toLowerCase())
+			sender &&
+			trusted.has(host.toLowerCase()) &&
+			(!account.usuario || account.usuario === email)
 				? { ...sender, host: sender.smtp }
 				: {
 						id,
@@ -99,7 +101,9 @@ export function connectionNotices(
 						host,
 						smtp,
 						porta,
-						...(accessToken ? { access_token: accessToken } : { senha }),
+						...(accessToken
+							? { access_token: accessToken }
+							: { senha, usuario: account.usuario }),
 					};
 		if (!from.smtp) return "sem_smtp";
 		const quando = new Date();

@@ -78,7 +78,7 @@ test("administrar contas, agente e permissões no navegador", async ({
 		const { url, admin } = JSON.parse(
 			(await lines[Symbol.asyncIterator]().next()).value!,
 		);
-		await page.goto(new URL("/app",url).href);
+		await page.goto(new URL("/app", url).href);
 		await page.getByText("Usar token administrativo").click();
 		await page.getByLabel("Token administrativo").fill(admin);
 		await page.getByText("Entrar", { exact: true }).click();
@@ -107,7 +107,7 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await page.getByLabel("Senha IMAP ou de aplicativo").fill("teste");
 		await page.getByText("Testar IMAP e adicionar").click();
 		await expect(
-			page.getByText("caixa@example.com", { exact: true }),
+			page.getByRole("article").getByText("caixa@example.com", { exact: true }),
 		).toBeVisible();
 		const search = page.getByLabel("Buscar contas");
 		await search.fill("inexistente");
@@ -142,7 +142,7 @@ test("administrar contas, agente e permissões no navegador", async ({
 		const edit = page.getByRole("dialog", { name: "Editar conta" });
 		await expect(edit.getByLabel(/Senha IMAP/)).toHaveValue("");
 		await edit.getByLabel(/Porta SMTP/).selectOption("587");
- await edit.getByLabel(/Senha IMAP/).fill("teste");
+		await edit.getByLabel(/Senha IMAP/).fill("teste");
 		await edit.getByText("Testar IMAP e salvar").click();
 		await expect(edit).toBeHidden();
 		await expect(page.getByText(/SMTP smtp.example.com:587/)).toBeVisible();
@@ -156,7 +156,7 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await page.getByRole("button", { name: "Contas", exact: true }).click();
 
 		await expect(
-			page.getByText("caixa@example.com", { exact: true }),
+			page.getByRole("article").getByText("caixa@example.com", { exact: true }),
 		).toBeVisible();
 		await page.getByRole("button", { name: "Agentes", exact: true }).click();
 		await page.getByLabel("Nome do agente").fill("Financeiro");
@@ -190,7 +190,9 @@ test("administrar contas, agente e permissões no navegador", async ({
 		await page.getByLabel("Nova senha").fill("example-test-password");
 		await page.getByText("Criar usuário").click();
 		await expect(page.getByText("operator@example.com")).toBeVisible();
-		await expect(page.getByRole("button", { name: "Redefinir senha" })).toHaveCount(0);
+		await expect(
+			page.getByRole("button", { name: "Redefinir senha" }),
+		).toHaveCount(0);
 		await expect(page.getByText(/A recuperação de senha exige/)).toBeVisible();
 		await expect(page.getByLabel("Nova senha")).toHaveCount(1);
 		await page.route("**/api/auth/opcoes", (route) =>
@@ -199,27 +201,40 @@ test("administrar contas, agente e permissões no navegador", async ({
 			}),
 		);
 		await page.reload();
-		await expect(page.getByRole("button", { name: "Enviar convite" })).toBeVisible();
+		await expect(
+			page.getByRole("button", { name: "Enviar convite" }),
+		).toBeVisible();
 		await expect(page.getByLabel("Nova senha")).toHaveCount(0);
-		await expect(page.getByText(/o titular deve usar “Esqueci minha senha”/)).toBeVisible();
+		await expect(
+			page.getByText(/o titular deve usar “Esqueci minha senha”/),
+		).toBeVisible();
 		await page.unroute("**/api/auth/opcoes");
 		await menu.click();
 		await page.getByText("Sair", { exact: true }).click();
 		// Local installations do not require a first-login change. Simulate
 		// the public server's challenge, then continue with the local login.
-		await page.route("**/api/login", (route) =>
-			route.fulfill({ status: 428, json: { changePassword: true } }),
+		await page.route(
+			"**/api/login",
+			(route) => route.fulfill({ status: 428, json: { changePassword: true } }),
 			{ times: 1 },
 		);
 		await page.getByLabel("E-mail ou usuário").fill("operator@example.com");
-		await page.getByLabel("Senha", { exact: true }).fill("example-test-password");
+		await page
+			.getByLabel("Senha", { exact: true })
+			.fill("example-test-password");
 		await page.getByText("Entrar", { exact: true }).click();
-		await expect(page.getByRole("heading", { name: "Primeiro acesso" })).toBeVisible();
-		await expect(page.getByLabel("Senha inicial")).toHaveValue("example-test-password");
+		await expect(
+			page.getByRole("heading", { name: "Primeiro acesso" }),
+		).toBeVisible();
+		await expect(page.getByLabel("Senha inicial")).toHaveValue(
+			"example-test-password",
+		);
 		await page.getByLabel("Nova senha").fill("example-test-password");
 		await page.getByLabel("Confirmar senha").fill("example-test-password");
 		await page.getByText("Salvar e entrar").click();
-		await expect(page.getByText("A nova senha deve ser diferente da senha inicial.")).toBeVisible();
+		await expect(
+			page.getByText("A nova senha deve ser diferente da senha inicial."),
+		).toBeVisible();
 		await page.getByText("Voltar ao login").click();
 		await page.getByLabel("E-mail ou usuário").fill("operator@example.com");
 		await page

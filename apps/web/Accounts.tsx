@@ -10,6 +10,7 @@ import { useState } from "react";
 import { AccountForm, Dialog } from "./AccountForm";
 import { Templates } from "./Templates";
 import { Connect } from "./Connect";
+import { ConnectionHistory } from "./ConnectionHistory";
 export function Accounts({
 	data,
 	controls,
@@ -34,7 +35,7 @@ export function Accounts({
 		(c.email + " " + c.host).toLowerCase().includes(search.toLowerCase()),
 	);
 	return (
-		<div className="grid xl:grid-cols-[1fr_340px] gap-5 items-start">
+		<div className="grid xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[auto_1fr] gap-5 items-start">
 			<section className="card">
 				<div className="flex justify-between flex-wrap gap-2 mb-4">
 					<h2>{t("Caixas de entrada")}</h2>
@@ -53,7 +54,15 @@ export function Accounts({
 						</Button>
 					</div>
 				</div>
-				<small>{t("Monitoramento a cada 5 min")}</small>
+				<div className="flex items-center justify-between gap-2 flex-wrap">
+					<small>{t("Monitoramento a cada 5 min")}</small>
+					<a
+						href="#historico-conexoes"
+						className="text-teal-800 hover:underline font-medium text-sm max-md:py-3"
+					>
+						{t("Ver histórico de conexões")}
+					</a>
+				</div>
 				<div className="mb-3">
 					{templates && (
 						<Dialog
@@ -161,7 +170,10 @@ export function Accounts({
 					</article>
 				))}
 			</section>
-			<Connect controls={controls} providers={data.oauth} />
+			<div className="min-w-0 xl:row-span-2">
+				<Connect controls={controls} providers={data.oauth} />
+			</div>
+			<ConnectionHistory attempts={data.conexoes} />
 		</div>
 	);
 }

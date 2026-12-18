@@ -1,12 +1,12 @@
 export const en: Record<string, string> = {
 	"Conta indisponível ou gerenciada por OAuth.":
 		"Mailbox unavailable or managed by OAuth.",
-	"Revogue o acesso dos agentes a esta caixa antes de alterar o endereço ou os servidores. Depois da troca, autorize a nova conexão.":
-		"Revoke agent access to this mailbox before changing the address or servers. Authorise the new connection afterwards.",
-	"Informe a senha para alterar o e-mail ou os servidores.":
-		"Enter the password to change the email address or servers.",
-	"Resolva as propostas pendentes desta conta antes de mudar os servidores ou o e-mail.":
-		"Resolve pending proposals before changing the servers or email address.",
+	"Revogue o acesso dos agentes a esta caixa antes de alterar o endereço, o usuário ou os servidores. Depois da troca, autorize a nova conexão.":
+		"Revoke agent access to this mailbox before changing the address, username or servers. Authorise the new connection afterwards.",
+	"Informe a senha para alterar o e-mail, o usuário ou os servidores.":
+		"Enter the password to change the email address, username or servers.",
+	"Resolva as propostas pendentes desta conta antes de mudar os servidores, o usuário ou o e-mail.":
+		"Resolve pending proposals for this account before changing the servers, username or email address.",
 	"Escolha pelo menos um assunto ou remetente.":
 		"Select at least one subject or sender.",
 	"Solicitação expirada. Reconecte pelo aplicativo.":
@@ -50,12 +50,12 @@ export const en: Record<string, string> = {
 export const es: Record<string, string> = {
 	"Conta indisponível ou gerenciada por OAuth.":
 		"Buzón no disponible o gestionado mediante OAuth.",
-	"Revogue o acesso dos agentes a esta caixa antes de alterar o endereço ou os servidores. Depois da troca, autorize a nova conexão.":
-		"Revoca el acceso de los agentes a este buzón antes de cambiar la dirección o los servidores. Después, autoriza la nueva conexión.",
-	"Informe a senha para alterar o e-mail ou os servidores.":
-		"Introduce la contraseña para cambiar el correo o los servidores.",
-	"Resolva as propostas pendentes desta conta antes de mudar os servidores ou o e-mail.":
-		"Resuelve las propuestas pendientes de este buzón antes de cambiar los servidores o la dirección.",
+	"Revogue o acesso dos agentes a esta caixa antes de alterar o endereço, o usuário ou os servidores. Depois da troca, autorize a nova conexão.":
+		"Revoca el acceso de los agentes a este buzón antes de cambiar la dirección, el usuario o los servidores. Después, autoriza la nueva conexión.",
+	"Informe a senha para alterar o e-mail, o usuário ou os servidores.":
+		"Introduce la contraseña para cambiar el correo, el usuario o los servidores.",
+	"Resolva as propostas pendentes desta conta antes de mudar os servidores, o usuário ou o e-mail.":
+		"Resuelve las propuestas pendientes de esta cuenta antes de cambiar los servidores, el usuario o la dirección de correo.",
 	"Escolha pelo menos um assunto ou remetente.":
 		"Selecciona al menos un asunto o remitente.",
 	"Solicitação expirada. Reconecte pelo aplicativo.":
