@@ -114,6 +114,7 @@ export function checkAccess(
 	}
 	if (
 		name === "listar_pastas" ||
+		name === "estado_proposta" ||
 		name === "propor_envio" ||
 		name === "enviar_email"
 	)

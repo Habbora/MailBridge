@@ -25,6 +25,11 @@ const labels: Record<string, [string, string, string]> = {
 	read_message: ["Leitura", "Read", "Lectura"],
 	list_attachments: ["Anexos", "Attachments", "Adjuntos"],
 	download_attachment: ["Anexos", "Attachments", "Adjuntos"],
+	get_proposal_status: [
+		"Propostas de envio",
+		"Email proposals",
+		"Propuestas de envío",
+	],
 	propose_email: [
 		"Propostas de envio",
 		"Email proposals",
@@ -101,6 +106,10 @@ const descriptions: Record<string, [string, string]> = {
 	edit_draft: [
 		"Propõe salvar nova versão sem enviar. Informe a lixeira autorizada em destination para a versão anterior.",
 		"Propone guardar una nueva versión sin enviarla. Indica en destination la papelera autorizada para la versión anterior.",
+	],
+	get_proposal_status: [
+		"Consulta o estado da proposta. A aprovação já envia o e-mail. Não reenvie.",
+		"Consulta el estado de la propuesta. La aprobación ya envía el correo. No lo reenvíes.",
 	],
 	propose_email: [
 		"Prepara um e-mail para aprovação no painel. Não envia a mensagem.",

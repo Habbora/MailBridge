@@ -109,6 +109,8 @@ export const en: Record<string, string> = {
 	"Nenhuma proposta pendente.": "No pending proposals.",
 	"via {server}": "via {server}",
 	"Enviar agora para {email}?": "Send to {email} now?",
+	"Anexar arquivo": "Attach file",
+	"Falha ao anexar arquivo.": "Could not attach file.",
 	"Aprovar e enviar": "Approve and send",
 	Descartar: "Discard",
 	"Após autorizar, clique em Atualizar.":
@@ -306,6 +308,8 @@ export const es: Record<string, string> = {
 	"Nenhuma proposta pendente.": "No hay propuestas pendientes.",
 	"via {server}": "a través de {server}",
 	"Enviar agora para {email}?": "¿Enviar ahora a {email}?",
+	"Anexar arquivo": "Adjuntar archivo",
+	"Falha ao anexar arquivo.": "No se pudo adjuntar el archivo.",
 	"Aprovar e enviar": "Aprobar y enviar",
 	Descartar: "Descartar",
 	"Após autorizar, clique em Atualizar.":

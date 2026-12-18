@@ -67,6 +67,18 @@ O build do frontend recria o ZIP a partir dos manifestos, do ícone e da habilid
 
 No celular, use o navegador para acessar o painel, o menu, os formulários e a autorização OAuth. A OpenAI oferece o [cadastro de servidores personalizados](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) na versão web do ChatGPT.
 
+### Acompanhamento de propostas SMTP
+
+Para acompanhar um envio ou resposta, chame `get_proposal_status` com `account` e o `id` retornado por `propose_email` ou `propose_reply`. Use o mesmo agente e a mesma caixa. A consulta é somente leitura. O painel envia a mensagem ao aprovar. Nunca chame `send_email` ou `reply_to_email` para completar uma proposta.
+
+- `pending` aguarda decisão e `sending` indica processamento. Consulte novamente com intervalo de pelo menos 15 segundos e limite o número de tentativas.
+- `sent` confirma aceitação pelo servidor SMTP. A entrega na caixa de destino exige verificação separada.
+- `superseded` indica que a proposta mudou. Acompanhe `replacementId` e aguarde a aprovação da nova versão.
+- `rejected`, `expired` e `failed` indicam recusa, expiração de anexo ou falha antes da tentativa de envio.
+- `unknown` indica resultado SMTP incerto ou processamento sem confirmação após cinco minutos. Confira manualmente antes de qualquer nova tentativa. Erro de consulta também não autoriza reenvio.
+
+O resultado criptografado fica disponível por 30 dias após a decisão. O sistema remove registros vencidos ao registrar outra decisão. Propostas encerradas antes da implantação não possuem recibo.
+
 ### Publicação pelo administrador
 
 1. Publique API, MCP e frontend com a mesma origem HTTPS em `PUBLIC_ORIGIN`. O ZIP incluído usa `https://mailbridge.habbora.com.br`. Em instalações separadas, encaminhe `/api/*` à API, `/mcp` ao gateway e `/.well-known/oauth-*` ao frontend ou à API. Preserve o Host público.

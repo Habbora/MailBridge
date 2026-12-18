@@ -287,6 +287,39 @@ export function toolsFor(
 			? { virtual, especiais: agent.especiais?.[c.id] }
 			: undefined;
 		if (isChange(name)) return changeMessages(name, args, c, automatic);
+		if (name === "estado_proposta") {
+			const pending = (await repo.read(tenant)).fila.find(
+				(d) => d.id === args.id,
+			);
+			if (pending) {
+				if (
+					"operacao" in pending ||
+					pending.agente !== agent.id ||
+					pending.conta !== c.id ||
+					(pending.ownerId ?? tenant) !== ownerId
+				)
+					throw Error();
+				return {
+					id: args.id,
+					status: pending.filesInfo?.some((f) => f.expires <= Date.now())
+						? "expired"
+						: "pending",
+				};
+			}
+			const receipt = await repo.proposalReceipt(tenant, args.id);
+			if (
+				!receipt ||
+				receipt.agent !== agent.id ||
+				receipt.ownerId !== ownerId ||
+				receipt.account !== c.id
+			)
+				throw Error();
+			return {
+				id: args.id,
+				status: receipt.status,
+				replacementId: receipt.replacementId,
+			};
+		}
 		if (name === "listar_pastas") {
 			const pastas = foldersFor(agent, c.id);
 			const result = await query(c, name, [
@@ -359,7 +392,9 @@ export function toolsFor(
 					? "alteracoes"
 					: directNames.has(name)
 						? "envios"
-						: spec.readOnly && name !== "listar_pastas"
+						: spec.readOnly &&
+								name !== "listar_pastas" &&
+								name !== "estado_proposta"
 							? "consultas"
 							: undefined;
 				finish = await repo.platform.reserve(

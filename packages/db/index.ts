@@ -34,6 +34,26 @@ const mailboxes = pgTable("mailboxes", {
 });
 const agents = pgTable("agents", { ...fields(), digest: text().notNull() });
 const drafts = pgTable("drafts", fields());
+const receipts = pgTable("proposal_receipts", {
+	...fields(),
+	created: bigint({ mode: "number" }).notNull(),
+});
+type Receipt = {
+	id: string;
+	ownerId: string;
+	agent: string;
+	account: string;
+	status:
+		| "sending"
+		| "rejected"
+		| "superseded"
+		| "failed"
+		| "sent"
+		| "unknown"
+		| "expired";
+	replacementId?: string;
+};
+const receiptTTL = 30 * 86400000;
 const notifications = pgTable("mail_alerts", {
 	seq: bigserial({ mode: "number" }).primaryKey(),
 	tenant: uuid().notNull(),
@@ -337,9 +357,40 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		}));
 		return { items, more: result.length > 50 };
 	}
+	async function proposalReceipt(
+		tenant: string,
+		id: string,
+	): Promise<Receipt | undefined> {
+		const [row] = await db
+			.select()
+			.from(receipts)
+			.where(and(eq(receipts.tenant, tenant), eq(receipts.id, id)));
+		if (!row || row.created < Date.now() - receiptTTL) return;
+		const receipt: Receipt = open(row.payload, tenant + ":receipt:" + id);
+		if (receipt.status === "sending" && row.created < Date.now() - 300000)
+			receipt.status = "unknown";
+		return receipt;
+	}
+	async function finishProposal(
+		tenant: string,
+		id: string,
+		status: "sent" | "unknown" | "failed" | "expired",
+	) {
+		const current = await proposalReceipt(tenant, id);
+		if (!current || !["sending", "unknown"].includes(current.status))
+			throw Error();
+		await db
+			.update(receipts)
+			.set({ payload: seal({ ...current, status }, tenant + ":receipt:" + id) })
+			.where(and(eq(receipts.tenant, tenant), eq(receipts.id, id)));
+	}
 	async function change<T>(
 		id: string,
-		fn: (state: State, alerts: MailAlert[]) => T,
+		fn: (
+			state: State,
+			alerts: MailAlert[],
+			record: (receipt: Receipt) => void,
+		) => T,
 	) {
 		return db.transaction(async (tx) => {
 			const [owner] = await tx
@@ -351,7 +402,24 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			const prev = await read(id, false, tx);
 			const state = structuredClone(prev);
 			const notices: MailAlert[] = [];
-			const result = fn(state, notices);
+			const outcomes: Receipt[] = [];
+			const result = fn(state, notices, (r) => outcomes.push(r));
+			if (outcomes.length) {
+				const created = Date.now();
+				await tx
+					.delete(receipts)
+					.where(lt(receipts.created, created - receiptTTL));
+				await tx
+					.insert(receipts)
+					.values(
+						outcomes.map((r) => ({
+							id: r.id,
+							tenant: id,
+							created,
+							payload: seal(r, id + ":receipt:" + r.id),
+						})),
+					);
+			}
 			await persist(tx, id, prev, state);
 			await platform.mailboxChanges(tx, id, prev.contas, state.contas);
 			for (const c of state.contas) {
@@ -499,6 +567,8 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	return {
 		schema,
+		proposalReceipt,
+		finishProposal,
 		connectionAttempts,
 		recordConnection,
 		auth,

@@ -11,6 +11,11 @@ CREATE TABLE IF NOT EXISTS agents(
 CREATE TABLE IF NOT EXISTS drafts(
  id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS proposal_receipts(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ payload text NOT NULL, created bigint NOT NULL
+);
+CREATE INDEX IF NOT EXISTS proposal_receipts_created ON proposal_receipts(created);
 CREATE TABLE IF NOT EXISTS audit(
  seq bigserial PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
 );

@@ -37,6 +37,7 @@ test("MCP publica um único catálogo em inglês, mantendo os validadores de cad
 		"restore_messages",
 		"save_draft",
 		"edit_draft",
+		"get_proposal_status",
 		"propose_email",
 		"propose_reply",
 		"send_email",

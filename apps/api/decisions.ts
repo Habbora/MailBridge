@@ -119,7 +119,7 @@ export function decisions(
 			!aprovar ? undefined : imap ? "alteracoes" : "envios",
 		);
 		const { draft, c, a } = await repo
-			.change(tenant, (s) => {
+			.change(tenant, (s, _, record) => {
 				const draft = s.fila.find((d) => d.id === i);
 				if (!draft || JSON.stringify(draft) !== JSON.stringify(preview))
 					throw Error();
@@ -137,6 +137,14 @@ export function decisions(
 					)
 						throw Error();
 				}
+				if (!("operacao" in draft))
+					record({
+						id: i,
+						ownerId,
+						agent: a.id,
+						account: c.id,
+						status: aprovar ? "sending" : "rejected",
+					});
 				s.fila = s.fila.filter((d) => d.id !== i);
 				return { draft, c, a };
 			})
@@ -164,6 +172,13 @@ export function decisions(
 			await log(true);
 			return {};
 		}
+		let attempted = false;
+		const complete = async (
+			status: "sent" | "unknown" | "failed" | "expired",
+		) =>
+			repo
+				.finishProposal(tenant, i, status)
+				.catch(() => console.error("Falha ao registrar estado SMTP", i));
 		try {
 			if ("operacao" in draft) {
 				const result = await applyImapChange(
@@ -192,10 +207,20 @@ export function decisions(
 			await validar();
 			const cred = await credencial(c);
 			const ready = { ...draft, attachments: await validar() };
+			attempted = true;
 			await send(cred, ready);
+			await complete("sent");
 			await log(true);
 			return {};
 		} catch (e) {
+			if (!imap)
+				await complete(
+					attempted
+						? "unknown"
+						: draft.filesInfo?.some((f) => f.expires <= Date.now())
+							? "expired"
+							: "failed",
+				);
 			await log(false);
 			return {
 				erro:

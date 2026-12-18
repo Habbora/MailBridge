@@ -301,7 +301,7 @@ export function adminRoutes(
 				const proposalId = id.parse(body.id);
 				const attachmentId = id.parse(body.attachmentId);
 				const next = randomUUID();
-				await repo.change(tenant, (state) => {
+				await repo.change(tenant, (state, _, record) => {
 					const draft = state.fila.find((d) => d.id === proposalId);
 					if (
 						!draft ||
@@ -328,6 +328,14 @@ export function adminRoutes(
 						ids,
 						agent,
 					).filesInfo;
+					record({
+						id: proposalId,
+						ownerId,
+						agent: agent.id,
+						account: draft.conta,
+						status: "superseded",
+						replacementId: next,
+					});
 					draft.id = next;
 				});
 				return json({ id: next });

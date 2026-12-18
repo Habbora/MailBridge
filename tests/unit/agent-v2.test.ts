@@ -78,7 +78,7 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 				requestInit: { headers: { Authorization: "Bearer " + chave } },
 			}),
 		);
-		expect((await client.listTools()).tools).toHaveLength(22);
+		expect((await client.listTools()).tools).toHaveLength(23);
 		const call = (name: string, args = {}) =>
 			client.callTool({ name, arguments: args });
 		const data = JSON.stringify(await call("list_accounts"));
@@ -160,6 +160,11 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		).json();
 		expect(updated.id).toBeString();
 		expect(updated.id).not.toBe(other.id);
+		const status = async (account, id) =>
+			call("get_proposal_status", { account, id });
+		expect((await status(c, other.id)).isError).toBeTrue();
+		expect(JSON.stringify(await status(b, other.id))).toContain(updated.id);
+		expect(JSON.stringify(await status(c, pending.id))).toContain("pending");
 		expect(
 			(await post("decidir", { id: other.id, aprovar: true })).ok,
 		).toBeFalse();
@@ -169,6 +174,12 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(
 			(await post("decidir", { id: pending.id, aprovar: true })).ok,
 		).toBeTrue();
+		for (let n = 0; n < 3; n++)
+			expect(JSON.stringify(await status(c, pending.id))).toContain("sent");
+		expect(
+			(await post("decidir", { id: updated.id, aprovar: false })).ok,
+		).toBeTrue();
+		expect(JSON.stringify(await status(b, updated.id))).toContain("rejected");
 		expect(f.enviados.length).toBe(2);
 		expect(
 			(f.enviados[1] as any).attachments[0].content.equals(pdf),

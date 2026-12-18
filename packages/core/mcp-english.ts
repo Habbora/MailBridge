@@ -67,13 +67,17 @@ const tools: Record<string, readonly [string, string]> = {
 		"Propose saving a new version of a draft without sending it. Set destination to the authorized trash folder for the previous version." +
 			review,
 	],
+	estado_proposta: [
+		"get_proposal_status",
+		"Read your email or reply proposal by account and id. Approval sends it. Never resend. pending, sending, sent (SMTP accepted), rejected, failed, expired, superseded (follow replacementId), unknown (verify manually).",
+	],
 	propor_envio: [
 		"propose_email",
-		"Prepare an email for human approval in the dashboard. This tool never sends the email.",
+		"Prepare an email for human approval in the dashboard. Track the returned id with get_proposal_status. Approval sends it, never resend.",
 	],
 	propor_resposta: [
 		"propose_reply",
-		"Prepare a reply to the Reply-To address or sender for human approval. This tool never sends the reply.",
+		"Prepare a reply to the Reply-To address or sender for human approval. Track the returned id with get_proposal_status. Approval sends it, never resend.",
 	],
 	enviar_email: [
 		"send_email",

@@ -199,6 +199,11 @@ export function catalog(p: Permissions) {
 	}
 	if (p.enviar) {
 		add(
+			"estado_proposta",
+			"Consulta a proposta de envio sem reenviar. A aprovação já envia a mensagem.",
+			{ ...box, id: z.uuid() },
+		);
+		add(
 			"propor_envio",
 			"Prepara e-mail para aprovação humana",
 			{ ...box, ...recipient, texto, attachmentIds },
