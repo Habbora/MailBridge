@@ -1,0 +1,246 @@
+import { test, expect } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { fixture } from "../fixture";
+import { organize } from "../../packages/core/organization";
+import { lerCaixa } from "../../packages/core/mail";
+import {
+	virtualKey,
+	checkAccess,
+	foldersFor,
+} from "../../apps/api/agent-access";
+import { agente } from "../../packages/core/schemas";
+import type { Agent } from "../../packages/core/models";
+const read = {
+	ler: true,
+	anexos: false,
+	organizar: false,
+	apagar: false,
+	restaurar: false,
+	lixeiraVirtual: true,
+	rascunhos: false,
+	enviar: false,
+	autoEnviar: false,
+};
+const full = {
+	ler: true,
+	anexos: true,
+	organizar: true,
+	apagar: true,
+	restaurar: true,
+	lixeiraVirtual: true,
+	rascunhos: true,
+	enviar: true,
+	autoEnviar: true,
+};
+
+test("MCP com 3 caixas, escopos individuais e envio direto separado das propostas", async () => {
+	const f = await fixture();
+	const client = new Client({ name: "teste", version: "2" });
+	try {
+		const post = async (path: string, data = {}) =>
+			fetch(new URL("/api/" + path, f.url), {
+				method: "POST",
+				headers: { Authorization: "Bearer " + f.admin },
+				body: JSON.stringify(data),
+			});
+		for (const email of ["a@example.org", "b@example.org", "c@example.org"])
+			expect(
+				(
+					await post("conta", {
+						email,
+						senha: "senha",
+						host: "imap.example.org",
+						smtp: "smtp.example.org",
+					})
+				).ok,
+			).toBeTrue();
+		const state = async () => await (await post("estado")).json();
+		const [a, b, c] = (await state()).contas.map((x) => x.id);
+		const grant = {
+			nome: "Teste",
+			contas: [a, b, c],
+			ler: true,
+			gerenciar: true,
+			permissoes: { [a]: read, [b]: full, [c]: { ...read, enviar: true } },
+		};
+		expect(
+			(
+				await post("agente", {
+					...grant,
+					contas: [a, b, c, crypto.randomUUID()],
+				})
+			).ok,
+		).toBeFalse();
+		const { chave } = await (await post("agente", grant)).json();
+		await client.connect(
+			new StreamableHTTPClientTransport(new URL("/mcp", f.url), {
+				requestInit: { headers: { Authorization: "Bearer " + chave } },
+			}),
+		);
+		expect((await client.listTools()).tools).toHaveLength(22);
+		const call = (name: string, args = {}) =>
+			client.callTool({ name, arguments: args });
+		const data = JSON.stringify(await call("list_accounts"));
+		expect(data).not.toContain("Virtual");
+		expect(data).not.toContain("MBVault");
+		const msg = {
+			to: "ana@example.org",
+			subject: "Teste",
+			text: "Não enviar externamente",
+		};
+		expect(
+			(await call("send_email", { account: a, ...msg })).isError,
+		).toBeTrue();
+		expect(
+			(await call("send_email", { account: c, ...msg })).isError,
+		).toBeTrue();
+		expect(
+			(await call("propose_email", { account: c, ...msg })).isError,
+		).toBeFalsy();
+		expect(
+			(await call("propose_email", { account: b, ...msg })).isError,
+		).toBeFalsy();
+		expect(f.enviados.length).toBe(0);
+		expect(
+			(await call("send_email", { account: b, ...msg })).isError,
+		).toBeFalsy();
+		expect(f.enviados.length).toBe(1);
+		expect(f.enviados[0].conta).toBe(b);
+		const queue = (await state()).fila;
+		expect(queue).toHaveLength(2);
+		expect(
+			(await post("decidir", { id: queue[0].id, aprovar: true })).ok,
+		).toBeTrue();
+		expect(f.enviados.length).toBe(2);
+	} finally {
+		await client.close();
+		await f.stop();
+	}
+}, 30000);
+
+test("lixeira privada só nasce na aprovação, usa MOVE e nunca expõe o caminho IMAP", async () => {
+	const id = crypto.randomUUID();
+	const agent: Agent = {
+		...agente.parse({
+			nome: "Teste",
+			contas: [id],
+			permissoes: { [id]: full },
+			pastas: { [id]: ["INBOX", "Trash", "Papelera"] },
+		}),
+		hash: "",
+		id: crypto.randomUUID(),
+	};
+	const virtual = virtualKey(agent, id)!;
+	const other = virtualKey({ ...agent, id: crypto.randomUUID() }, id)!;
+	expect(virtual).not.toBe(other);
+	expect(foldersFor(agent, id)).toEqual(["INBOX", "Lixeira"]);
+	for (const pasta of ["Trash", other, virtual, "Papelera"])
+		expect(() => checkAccess(agent, "ler", { conta: id, pasta })).toThrow();
+	expect(() =>
+		checkAccess(agent, "mover_mensagens", {
+			conta: id,
+			pasta: "INBOX",
+			destino: "Lixeira",
+		}),
+	).toThrow();
+	const events: string[] = [];
+	const paths = [
+		{ path: "INBOX" },
+		{ path: other },
+		{ path: "Removidos", flags: new Set(["\\Trash"]) },
+	];
+	const client: any = {
+		capabilities: new Map([["MOVE", true]]),
+		connect: async () => {},
+		logout: async () => {},
+		list: async () => paths,
+		mailboxCreate: async (path: string) => {
+			paths.push({ path });
+			events.push("criar " + path);
+			return { created: true, path };
+		},
+		getMailboxLock(path: string, opts: object) {
+			this.mailbox = { path, ...opts, uidValidity: 42n, exists: 1, uidNext: 3 };
+			return { release() {} };
+		},
+		fetchAll: async () => [{ uid: 2, envelope: { subject: "Teste" } }],
+		messageMove: async (_, path) => {
+			events.push("mover " + path);
+			return true;
+		},
+		status: async (path: string) => ({ path, uidValidity: 42n }),
+	};
+	const base = {
+		conta: id,
+		pasta: "INBOX",
+		destino: "Lixeira",
+		uidValidity: "42",
+		uids: [2],
+		virtual,
+	};
+	const empty = await lerCaixa(client, "buscar", [
+		{ conta: id, pasta: "Lixeira", virtual },
+	]);
+	expect(empty).toMatchObject({
+		total: 0,
+		pasta: "Lixeira",
+		mensagens: [],
+		proximoCursor: null,
+	});
+	expect(() =>
+		checkAccess(
+			{
+				...agent,
+				permissoes: {
+					[id]: { ...read, lixeiraVirtual: false, organizar: true },
+				},
+			},
+			"mover_mensagens",
+			{ conta: id, pasta: "INBOX", destino: "Trash" },
+		),
+	).toThrow();
+	const preview = await organize(client, "mover_para_lixeira", base);
+	expect(events).toHaveLength(0);
+	expect(JSON.stringify(preview)).not.toContain("MBVault");
+	const result = await organize(client, "mover_para_lixeira", {
+		...base,
+		previa: preview,
+		confirmar: true,
+		validar: async () => true,
+	});
+	expect(events).toEqual(["criar " + virtual, "mover " + virtual]);
+	expect(result.destino).toBe("Lixeira");
+	const folders = await lerCaixa(client, "listar_pastas", [
+		{
+			conta: id,
+			pastas: ["INBOX", "Lixeira", virtual, other, "Removidos"],
+			virtual,
+		},
+	]);
+	expect(folders.pastas).toEqual([
+		{ pasta: "INBOX" },
+		{ pasta: "Lixeira", usoEspecial: "\\Trash" },
+	]);
+	const messages = await lerCaixa(client, "listar", [
+		undefined,
+		undefined,
+		undefined,
+		"Lixeira",
+		id,
+		{ virtual },
+	]);
+	expect(client.mailbox.path).toBe(virtual);
+	expect(JSON.stringify(messages)).not.toContain("MBVault");
+	const restore = { ...base, pasta: "Lixeira", destino: "INBOX" };
+	const before = await organize(client, "restaurar", restore);
+	expect(before.mensagens?.[0].pasta).toBe("Lixeira");
+	await organize(client, "restaurar", {
+		...restore,
+		previa: before,
+		confirmar: true,
+		validar: async () => true,
+	});
+	expect(events.at(-1)).toBe("mover INBOX");
+	expect(paths.some((p) => p.path === virtual)).toBeTrue();
+});

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { token, hash } from "../../packages/core/crypto";
-import { disponiveis, type fluxo } from "../../packages/core/providers";
+import { disponiveis } from "../../packages/core/providers";
 import { conta, agente } from "../../packages/core/schemas";
 import { resumo } from "../../packages/core/public";
 import type { TenantContext } from "./context";
@@ -11,24 +11,147 @@ import type { decisions } from "./decisions";
 import { json } from "./http";
 import { savedTemplates, saveTemplate, editAccount } from "./account-settings";
 const id = z.uuid();
+const dashboardScreen = z
+	.enum([
+		"accounts",
+		"agents",
+		"consent",
+		"approvals",
+		"history",
+		"alerts",
+		"usage",
+		"profile",
+		"users",
+		"platform",
+	])
+	.optional();
 type Actions = Pick<ReturnType<typeof mailboxes>, "query" | "add"> & {
 	decide: ReturnType<typeof decisions>;
 };
 export function adminRoutes(
 	{ repo, tenant, uso }: TenantContext,
-	oauth: ReturnType<typeof fluxo>,
 	{ query, add, decide }: Actions,
 ) {
 	const change = <T>(fn: (s: import("../../packages/db").State) => T) =>
 		repo.change(tenant, fn);
-	return async function admin(path: string, body, name: string) {
+	return async function admin(
+		path: string,
+		body,
+		name: string,
+		ownerId = tenant,
+		language: import("../../packages/core/models").Language = "pt-BR",
+	) {
+		// Unattributed legacy records remain with the original administrator.
+		const mine = (item: { ownerId?: string }) =>
+			(item.ownerId ?? tenant) === ownerId;
 		switch (path) {
 			case "/estado": {
-				const db = await repo.read(tenant, true);
+				// Screen selection only reduces the response. Apply the same ownership
+				// checks to counts, projections and legacy callers before serializing.
+				const screen = dashboardScreen.parse(body?.screen);
+				const db = await repo.read(
+					tenant,
+					!screen || screen === "history" ? ownerId : false,
+				);
+				db.contas = db.contas.filter(mine);
+				const accounts = new Set(db.contas.map((c) => c.id));
+				db.agentes = db.agentes.filter(mine).map((agent) => {
+					agent.contas = agent.contas.filter((id) => accounts.has(id));
+					for (const map of [agent.permissoes, agent.pastas, agent.especiais]) {
+						if (map)
+							for (const id of Object.keys(map)) {
+								if (!agent.contas.includes(id)) delete map[id];
+							}
+					}
+					return agent;
+				});
+				const agents = new Map(db.agentes.map((a) => [a.id, a]));
+				db.fila = db.fila.filter(
+					(d) =>
+						(d.ownerId === undefined || d.ownerId === ownerId) &&
+						agents.get(d.agente)?.contas.includes(d.conta) &&
+						(!("operacao" in d) ||
+							(d.dados.conta === d.conta && d.previa.conta === d.conta)),
+				);
+				if (screen) {
+					const base = {
+						name,
+						counts: {
+							accounts: db.contas.length,
+							agents: db.agentes.length,
+							approvals: db.fila.length,
+							failures: db.contas.filter((c) => c.monitor?.ok === false).length,
+						},
+					};
+					switch (screen) {
+						case "accounts":
+							return json({
+								...base,
+								modelos: savedTemplates(db, ownerId, tenant).map(
+									({ ownerId, ...model }) => model,
+								),
+								oauth: disponiveis(),
+								contas: db.contas.map((c) => ({
+									...resumo(c),
+									monitor: c.monitor,
+									smtp: c.smtp,
+									porta: c.porta,
+									provider: c.provider,
+								})),
+							});
+						case "agents":
+						case "consent":
+							return json({
+								...base,
+								contas: db.contas.map(({ id, email, smtp }) => ({
+									id,
+									email,
+									smtpEnabled: !!smtp,
+								})),
+								...(screen === "agents" && {
+									agentes: db.agentes.map(
+										({ hash, ownerId, ...agent }) => agent,
+									),
+								}),
+							});
+						case "approvals": {
+							const boxes = new Set(db.fila.map((item) => item.conta));
+							const authors = new Set(db.fila.map((item) => item.agente));
+							return json({
+								...base,
+								fila: db.fila,
+								contas: db.contas
+									.filter((c) => boxes.has(c.id))
+									.map(({ id, email, smtp }) => ({ id, email, smtp })),
+								agentes: db.agentes
+									.filter((a) => authors.has(a.id))
+									.map(({ id, nome }) => ({ id, nome })),
+							});
+						}
+						case "history":
+							return json({ ...base, historico: db.historico });
+						case "alerts":
+							return json({
+								...base,
+								contas: db.contas.map((c) => ({
+									...resumo(c),
+									avisos: c.avisos,
+									monitor: c.monitor && { ok: c.monitor.ok },
+								})),
+							});
+						case "usage":
+						case "platform":
+							return json({ ...base, uso: uso.resumo(ownerId) });
+						case "profile":
+						case "users":
+							return json(base);
+					}
+				}
+				// Older API clients request the complete workspace without a screen.
 				return json({
 					name,
-					modelos: savedTemplates(db),
-					uso: uso.resumo(),
+					modelos: savedTemplates(db, ownerId, tenant),
+					uso: uso.resumo(ownerId),
 					oauth: disponiveis(),
 					historico: db.historico,
 					fila: db.fila,
@@ -47,6 +170,12 @@ export function adminRoutes(
 				const { conta, before } = z
 					.object({ conta: id, before: z.number().int().positive().optional() })
 					.parse(body);
+				if (
+					!(await repo.read(tenant)).contas.some(
+						(c) => c.id === conta && mine(c),
+					)
+				)
+					return json({ items: [], more: false });
 				return json(await repo.alerts(tenant, conta, before));
 			}
 			case "/avisos/configurar": {
@@ -66,71 +195,110 @@ export function adminRoutes(
 					);
 				await change((s) => {
 					const c = s.contas.find((x) => x.id === conta);
-					if (!c) throw Error();
+					if (!c || !mine(c)) throw Error();
 					c.avisos = ativo
 						? { ...filters, cursor: c.avisos?.cursor }
 						: undefined;
 				});
 				return json({});
 			}
-			case "/oauth":
-				return json({
-					url: oauth.iniciar(
-						z.enum(["google", "microsoft"]).parse(body.provider),
-						z.email().parse(body.email),
-						tenant,
-					),
-				});
 			case "/modelo":
 			case "/modelo/remover":
-				await change((s) => saveTemplate(s, body, path === "/modelo/remover"));
+				await change((s) =>
+					saveTemplate(s, body, path === "/modelo/remover", ownerId, tenant),
+				);
 				return json({});
 			case "/conta/editar":
-				return await editAccount({ repo, tenant, uso }, query, body);
+				return await editAccount({ repo, tenant, uso }, query, body, ownerId);
 			case "/conta":
-				return json(await add(conta.parse(body)));
+				return json(await add({ ...conta.parse(body), ownerId, language }));
+			case "/pastas": {
+				const conta = id.parse(body.conta);
+				const c = (await repo.read(tenant)).contas.find((x) => x.id === conta);
+				if (!c || !mine(c)) throw Error();
+				return json(await query(c, "listar_pastas", [{ conta }]));
+			}
 			case "/teste": {
 				const requested = id.parse(body.id);
 				const account = (await repo.read(tenant)).contas.find(
 					(c) => c.id === requested,
 				);
-				if (!account) throw Error();
+				if (!account || !mine(account)) throw Error();
 				return json(await query(account, "status", []));
 			}
 			case "/agente": {
 				const a = agente.parse(body),
 					chave = token();
 				await change((s) => {
-					if (!a.contas.every((i) => s.contas.some((c) => c.id === i)))
+					if (
+						!a.contas.every((i) =>
+							s.contas.some(
+								(c) =>
+									c.id === i &&
+									mine(c) &&
+									(!a.permissoes?.[i].autoEnviar || !!c.smtp),
+							),
+						)
+					)
 						throw Error();
-					s.agentes.push({ ...a, id: randomUUID(), hash: hash(chave) });
+					s.agentes.push({
+						...a,
+						ownerId,
+						id: randomUUID(),
+						hash: hash(chave),
+					});
 				});
 				return json({ chave });
 			}
 			case "/remover": {
 				const i = id.parse(body.id);
 				await change((s) => {
+					if (
+						[...s.contas, ...s.agentes].some(
+							(item) => item.id === i && !mine(item),
+						)
+					)
+						throw Error();
 					s.fila = s.fila.filter((d) => d.conta !== i && d.agente !== i);
 					s.contas = s.contas.filter((c) => c.id !== i);
 					s.agentes = s.agentes
 						.filter((a) => a.id !== i)
-						.map((a) => ({ ...a, contas: a.contas.filter((x) => x !== i) }))
-						.filter((a) => a.contas.length);
+						.map((a) => {
+							if (!mine(a)) return a;
+							if (a.permissoes) delete a.permissoes[i];
+							if (a.pastas) delete a.pastas[i];
+							if (a.especiais) delete a.especiais[i];
+							return { ...a, contas: a.contas.filter((x) => x !== i) };
+						})
+						.filter((a) => !mine(a) || a.contas.length || a.gerenciar);
 				});
 				uso.invalidar(i);
 				return json({});
 			}
 			case "/decidir": {
 				const i = id.parse(body.id);
+				const state = await repo.read(tenant);
+				const pending = state.fila.find((d) => d.id === i);
+				if (
+					!pending ||
+					(pending.ownerId !== undefined && pending.ownerId !== ownerId) ||
+					!state.agentes.some(
+						(a) =>
+							a.id === pending.agente &&
+							mine(a) &&
+							a.contas.includes(pending.conta),
+					) ||
+					!state.contas.some((c) => c.id === pending.conta && mine(c))
+				)
+					throw Error();
 				const aprovar = z.boolean().parse(body.aprovar);
-				if (!(await decide(i, aprovar)))
-					return json(
-						{
-							erro: "Envio não confirmado. Confira o provedor antes de repetir.",
-						},
-						502,
-					);
-				return json({});
+				const result = await decide(
+					i,
+					aprovar,
+					z.string().optional().parse(body.operacao),
+					ownerId,
+				);
+				return json(result, "erro" in result ? 502 : 200);
 			}
 			default:
 				return json({}, 404);

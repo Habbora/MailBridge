@@ -1,6 +1,14 @@
+import { authStore } from "./auth";
+import { platformStore } from "./platform";
 import { panelUsers } from "./users";
 import { sql, eq, and, desc, inArray, lt } from "drizzle-orm";
-import type { Agent, Mailbox, MailAlert } from "../core/models";
+import {
+	assignedMailbox,
+	type Agent,
+	type Mailbox,
+	type MailAlert,
+	type AuditEvent,
+} from "../core/models";
 import { pgTable, uuid, text, bigserial, bigint } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { hash, vault } from "../core/crypto";
@@ -34,14 +42,19 @@ const notifications = pgTable("mail_alerts", {
 const audit = pgTable("audit", {
 	seq: bigserial({ mode: "number" }).primaryKey(),
 	tenant: uuid().notNull(),
+	ownerId: uuid("owner_id"),
 	payload: text().notNull(),
 });
+const auditContext = (tenant: string, ownerId: string) =>
+	"audit:" + tenant + ":" + ownerId;
 export const root = "00000000-0000-4000-8000-000000000001";
 import type { State } from "../core/models";
 export type { State } from "../core/models";
 export function repository(db: PostgresJsDatabase, key: string) {
 	const { seal, open } = vault(key);
+	const platform = platformStore(db, key);
 	const check = hash("habbora:" + key);
+	const auth = authStore(db, check);
 	async function schema() {
 		const ddl = await Bun.file(import.meta.dir + "/schema.sql").text();
 		for (const statement of ddl.split(";"))
@@ -49,6 +62,8 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		const [first] = await db.select().from(tenants).limit(1);
 		if (first && first.keyCheck !== check)
 			throw Error("Chave diferente da usada pelo banco");
+		await auth.schema();
+		await platform.schema();
 	}
 	async function tenantByDigest(digest: string) {
 		const [r] = await db
@@ -58,16 +73,23 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		return r;
 	}
 	const tenant = (admin: string) => tenantByDigest(hash(admin));
+	const users = panelUsers(db, tenants, check);
+	async function enabled(tenant: string, a: Agent) {
+		if (a.ownerId === undefined || a.ownerId === tenant) return true;
+		if (!a.ownerId) return false;
+		const user = await users.byId(a.ownerId);
+		return user?.tenant === tenant && user.active;
+	}
 	async function agent(bearer: string) {
 		const [row] = await db
 			.select()
 			.from(agents)
 			.where(eq(agents.digest, hash(bearer)));
-		if (row)
-			return {
-				tenant: row.tenant,
-				agent: open(row.payload, row.tenant + row.id),
-			};
+		if (row) {
+			const agent = open(row.payload, row.tenant + row.id);
+			if (agent.id === row.id && (await enabled(row.tenant, agent)))
+				return { tenant: row.tenant, agent };
+		}
 	}
 	async function create(
 		name: string,
@@ -88,6 +110,8 @@ export function repository(db: PostgresJsDatabase, key: string) {
 				{ contas: [], agentes: [], fila: [], historico: [] },
 				legacy ?? { contas: [], agentes: [], fila: [], historico: [] },
 			);
+			// Preserve unattributed imports offline. Never infer the owner from a
+			// mutable email, display name, or the current owner of a workspace.
 			for (const h of [...(legacy?.historico ?? [])].slice(0, 500).reverse())
 				await tx.insert(audit).values({ tenant: id, payload: seal(h, id) });
 		});
@@ -100,7 +124,11 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			.select()
 			.from(agents)
 			.where(and(eq(agents.tenant, tenant), eq(agents.id, id)));
-		return row ? open(row.payload, tenant + row.id) : undefined;
+		if (!row) return;
+		const value = open(row.payload, tenant + row.id);
+		return value.id === row.id && (await enabled(tenant, value))
+			? value
+			: undefined;
 	}
 	async function authorizedMailboxes(
 		tenant: string,
@@ -117,11 +145,17 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			.select()
 			.from(mailboxes)
 			.where(and(eq(mailboxes.tenant, tenant), inArray(mailboxes.id, allowed)));
-		return rows.map((row) => open(row.payload, tenant + row.id));
+		return rows.flatMap((row) => {
+			const mailbox: Mailbox = open(row.payload, tenant + row.id);
+			return mailbox.id === row.id &&
+				assignedMailbox(tenant, agent.ownerId ?? tenant, agent, mailbox)
+				? [mailbox]
+				: [];
+		});
 	}
 	async function read(
 		id: string,
-		history = false,
+		history: boolean | string = false,
 		tx: Pick<PostgresJsDatabase, "select"> = db,
 	): Promise<State> {
 		const unpack = (row: { payload: string; id: string }) =>
@@ -135,15 +169,22 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		const fila = (
 			await tx.select().from(drafts).where(eq(drafts.tenant, id))
 		).map(unpack);
+		const ownerId = typeof history === "string" ? history : id;
 		const historico = history
 			? (
 					await tx
 						.select()
 						.from(audit)
-						.where(eq(audit.tenant, id))
+						.where(and(eq(audit.tenant, id), eq(audit.ownerId, ownerId)))
 						.orderBy(desc(audit.seq))
 						.limit(500)
-				).map((r) => open(r.payload, id))
+				).map((r) => {
+					const event: AuditEvent = open(r.payload, auditContext(id, ownerId));
+					if (event.ownerId !== ownerId || !(event.mailboxId || event.agentId))
+						throw Error("Evento de auditoria incompatível");
+					const { quando, agente, acao, conta, ok } = event;
+					return { quando, agente, acao, conta, ok };
+				})
 			: [];
 		const [settings] = await tx
 			.select({ templates: tenants.templates })
@@ -257,6 +298,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			const notices: MailAlert[] = [];
 			const result = fn(state, notices);
 			await persist(tx, id, prev, state);
+			await platform.mailboxChanges(tx, id, prev.contas, state.contas);
 			for (const c of state.contas) {
 				const old = prev.contas.find((x) => x.id === c.id);
 				if (old && (old.email !== c.email || old.host !== c.host))
@@ -281,18 +323,69 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			return result;
 		});
 	}
-	async function log(tenant: string, event: unknown) {
+	async function log(tenant: string, event: AuditEvent) {
+		const { ownerId, mailboxId, agentId } = event;
+		if (!ownerId || (!mailboxId && !agentId) || !!mailboxId !== !!event.conta)
+			throw Error("Evento de auditoria sem atribuição");
+		if (ownerId !== tenant && (await users.byId(ownerId))?.tenant !== tenant)
+			throw Error("Responsável indisponível neste espaço");
 		await db.transaction(async (tx) => {
-			await tx.insert(audit).values({ tenant, payload: seal(event, tenant) });
+			// Serialize attribution with mailbox updates and removals. Only IDs
+			// obtained from the trusted operation are accepted, never email lookups.
+			const [space] = await tx
+				.select({ id: tenants.id })
+				.from(tenants)
+				.where(eq(tenants.id, tenant))
+				.for("share");
+			if (!space) throw Error("Espaço indisponível");
+			let agent: Agent | undefined;
+			if (agentId) {
+				const [row] = await tx
+					.select()
+					.from(agents)
+					.where(and(eq(agents.tenant, tenant), eq(agents.id, agentId)));
+				if (!row) throw Error("Agente indisponível");
+				agent = open(row.payload, tenant + row.id) as Agent;
+				if (
+					agent.id !== agentId ||
+					(agent.ownerId ?? tenant) !== ownerId ||
+					agent.nome !== event.agente
+				)
+					throw Error("Agente incompatível");
+			}
+			if (mailboxId) {
+				const [row] = await tx
+					.select()
+					.from(mailboxes)
+					.where(
+						and(eq(mailboxes.tenant, tenant), eq(mailboxes.id, mailboxId)),
+					);
+				if (!row) throw Error("Caixa indisponível");
+				const box: Mailbox = open(row.payload, tenant + row.id);
+				if (
+					box.id !== mailboxId ||
+					(box.ownerId ?? tenant) !== ownerId ||
+					box.email !== event.conta ||
+					(agent && !assignedMailbox(tenant, ownerId, agent, box))
+				)
+					throw Error("Caixa incompatível");
+			}
+			await tx.insert(audit).values({
+				tenant,
+				ownerId,
+				payload: seal(event, auditContext(tenant, ownerId)),
+			});
 			await tx.execute(
-				sql`delete from audit where tenant=${tenant} and seq in (select seq from audit where tenant=${tenant} order by seq desc offset 500)`,
+				sql`delete from audit where tenant=${tenant} and owner_id=${ownerId} and seq in (select seq from audit where tenant=${tenant} and owner_id=${ownerId} order by seq desc offset 500)`,
 			);
 		});
 	}
 	return {
 		schema,
+		auth,
+		platform,
 		alerts,
-		users: panelUsers(db, tenants),
+		users,
 		create,
 		tenant,
 		tenantByDigest,

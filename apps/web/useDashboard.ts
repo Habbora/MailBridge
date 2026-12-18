@@ -1,66 +1,125 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { t, locale } from "./i18n";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./lib/api";
 import { useForm } from "react-hook-form";
-import type { DashboardState } from "../../packages/core/models";
-export function useDashboard() {
+import type {
+	DashboardState,
+	FolderRoles,
+	BoxPermissions,
+} from "../../packages/core/models";
+export function useDashboard(screen: string) {
+	const client = useQueryClient();
 	const [key, setKey] = useState(""),
-		[message, notify] = useState("");
+		[message, notify] = useState(""),
+		[busy, setBusy] = useState(false);
+	const submitting = useRef(false);
 	const {
 		data: d,
 		refetch,
 		isFetching,
 		error,
 	} = useQuery<DashboardState>({
-		queryKey: ["estado"],
-		queryFn: () => api("estado"),
+		queryKey: ["estado", screen],
+		queryFn: async () => ({
+			modelos: [],
+			oauth: [],
+			contas: [],
+			agentes: [],
+			fila: [],
+			historico: [],
+			...(await api("estado", { screen })),
+		}),
+		gcTime: 0,
 		refetchInterval: 60000,
 	});
 	const oauth = useForm<{ email: string; provider: string }>();
 	const agent = useForm<{
 		nome: string;
-		ler: boolean;
-		anexos: boolean;
-		enviar: boolean;
+		gerenciar: boolean;
+		permissoes: Record<string, BoxPermissions>;
+		pastas: Record<string, string[]>;
+		especiais: Record<string, FolderRoles>;
 		contas: string[];
 	}>({
-		defaultValues: { contas: [], ler: false, anexos: false, enviar: false },
+		defaultValues: {
+			contas: [],
+			gerenciar: false,
+			permissoes: {},
+			pastas: {},
+			especiais: {},
+		},
 	});
-	const action = useMutation({
-		mutationFn: async ({ path, data }: { path: string; data: unknown }) =>
-			api(path, data),
-		onSuccess: (r, v) => {
-			if (v.path === "oauth/consent") {
+	const resetAgent = agent.reset;
+	const resetOAuth = oauth.reset;
+	useEffect(() => {
+		resetAgent();
+		resetOAuth();
+		setKey("");
+	}, [screen, resetAgent, resetOAuth]);
+	// Do not put IMAP passwords, OAuth tickets or one-time agent tokens in
+	// React Query's mutation history, even while the dashboard stays mounted.
+	async function run(path: string, data: unknown, done?: () => void) {
+		if (submitting.current) return;
+		submitting.current = true;
+		setBusy(true);
+		notify("");
+		try {
+			const r = await api(path, data);
+			done?.();
+			if (path === "oauth/consent") {
 				location.replace(r.redirect);
 				return;
 			}
-			if (v.path === "agente") {
+			if (path === "agente") {
 				setKey(r.chave);
 				agent.reset();
 			}
 
+			if (r.resultado) {
+				const { estado, uid, novosUids } = r.resultado;
+				notify(
+					[
+						estado && t(estado),
+						uid && t("Novo UID {uid}", { uid }),
+						novosUids?.length &&
+							t("UIDs de origem e destino") +
+								" " +
+								novosUids.map((x) => x.uid + " → " + x.novoUid).join(", "),
+					]
+						.filter(Boolean)
+						.join(" · "),
+				);
+				return;
+			}
 			notify(
 				r.total !== undefined
-					? "Conexão confirmada • " + r.total + " mensagens na INBOX"
-					: "Operação concluída.",
+					? [
+							t("Conexão confirmada • {count} mensagens na INBOX.", {
+								count: Number(r.total).toLocaleString(locale),
+							}),
+							r.mensagemAviso && t(r.mensagemAviso),
+						]
+							.filter(Boolean)
+							.join(" ")
+					: t("Operação concluída."),
 			);
-		},
-		onError: (e) => notify(e.message),
-		onSettled: () => {
-			void refetch();
-		},
-	});
-	const run = (path: string, data: unknown, done?: () => void) => {
-		notify("");
-		action.mutate({ path, data }, { onSuccess: done });
-	};
-	const busy = action.isPending;
+		} catch (e) {
+			if (e instanceof Error) notify(e.message);
+		} finally {
+			submitting.current = false;
+			setBusy(false);
+			void client.invalidateQueries({ queryKey: ["estado"] });
+		}
+	}
 	const remove = (item: { id: string; email?: string }) => {
 		if (
 			confirm(
 				item.email
-					? "Desconectar a conta e remover seus avisos, filtros e autorizações?"
-					: "Revogar o token do agente?",
+					? t(
+							"Desconectar a conta e remover seus avisos, filtros e autorizações?",
+						)
+					: t("Revogar o token do agente?"),
 			)
 		)
 			run("remover", { id: item.id });

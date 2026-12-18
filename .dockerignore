@@ -14,7 +14,13 @@
 !apps/**
 !packages/
 !packages/**
+!mailbridge/
+!mailbridge/plugin.json
+!mailbridge/mcp.json
+!mailbridge/assets/mail.svg
+!mailbridge/skills/consultar-email/SKILL.md
 **/node_modules/
 **/dist/
 **/.env*
+**/*.secret
 **/dados/

@@ -41,11 +41,11 @@ test("API e MCP em servidores separados validam o acesso independentemente", asy
 			}),
 		);
 		expect((await client.listTools()).tools.map((t) => t.name)).not.toContain(
-			"ler",
+			"read_message",
 		);
 		const response = await client.callTool({
 			name: "status",
-			arguments: { conta: id },
+			arguments: { account: id },
 		});
 		expect(JSON.stringify(response.content)).toContain("uidNext");
 		expect(

@@ -70,14 +70,14 @@ test("limita texto e não baixa anexo/HTML", async () => {
 	assert.equal(r.trecho.length, 16384);
 	assert.equal(r.truncado, true);
 });
-test("nenhum comando de escrita é exposto", async () => {
+test("não há comando de exclusão permanente", async () => {
 	await assert.rejects(lerCaixa(fake(), "delete", ["42", "20"]), /inválido/);
 });
 
 test("busca por remetente, assunto, texto, datas e não lidas limita aos 30 últimos UIDs", async () => {
 	const c = fake();
 	c.search = async (q, opts) => {
-		assert.deepEqual(opts, { uid: true });
+		assert.deepEqual(opts, { uid: true, strict: true });
 		assert.equal(q.from, "ana");
 		assert.equal(q.body, "valor");
 		assert.equal(q.subject, "nota");
@@ -89,7 +89,7 @@ test("busca por remetente, assunto, texto, datas e não lidas limita aos 30 últ
 		assert.equal(range.split(",").length, 30);
 		assert(range.startsWith("11,"));
 		assert.equal(opts.uid, true);
-		return [{ uid: 40 }];
+		return range.split(",").map((uid) => ({ uid: Number(uid) }));
 	};
 	const result = await lerCaixa(c, "buscar", [
 		{
@@ -134,8 +134,19 @@ test("resposta utiliza Reply-To e Message-ID", async () => {
 });
 test("OAuth usa PKCE, rejeita repetição de estado e renova os dois provedores", async () => {
 	const { fluxo, renovar } = await import("../../packages/core/providers.ts");
+	const env = [
+		"GOOGLE_CLIENT_ID",
+		"GOOGLE_CLIENT_SECRET",
+		"MICROSOFT_CLIENT_ID",
+		"MICROSOFT_CLIENT_SECRET",
+	].map((k) => [k, process.env[k]]);
 	const mock = spyOn(globalThis, "fetch").mockImplementation(
 		async (url, opts) => {
+			if (
+				url ===
+				"https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress"
+			)
+				return Response.json({ emailAddress: "ana@example.com" });
 			assert.ok(
 				opts.body.has("code_verifier") || opts.body.has("refresh_token"),
 			);
@@ -147,17 +158,27 @@ test("OAuth usa PKCE, rejeita repetição de estado e renova os dois provedores"
 			process.env[p.toUpperCase() + "_CLIENT_ID"] = "teste";
 			process.env[p.toUpperCase() + "_CLIENT_SECRET"] = "teste";
 			const f = fluxo();
-			const url = new URL(f.iniciar(p, "ana@example.com", "teste"));
+			const session = {
+				tenant: "teste",
+				ownerId: "test-user",
+				sessionHash: "test-session",
+			};
+			const url = new URL(f.iniciar(p, "ana@example.com", session));
 			assert.equal(url.searchParams.get("code_challenge_method"), "S256");
 			const params = new URLSearchParams({
 				state: url.searchParams.get("state"),
 				code: "fake",
 			});
-			const { account } = await f.concluir(params);
-			await assert.rejects(f.concluir(params));
+			const receipt = f.receber(params);
+			assert.throws(() => f.receber(params));
+			const { account } = await f.concluir(receipt, session);
+			await assert.rejects(f.concluir(receipt, session));
 			assert.equal((await renovar(account)).access_token, "teste");
 		}
 	} finally {
 		mock.mockRestore();
+		for (const [k, v] of env)
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
 	}
 });

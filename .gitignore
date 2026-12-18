@@ -18,6 +18,7 @@ playwright-report/
 *.log
 *.enc
 *.dump
+*.secret
 *.bak
 *.sqlite*
 

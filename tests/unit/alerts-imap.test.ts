@@ -75,6 +75,27 @@ test("ImapFlow monitora por EXAMINE e preserva a mensagem não lida", async () =
 			1,
 		);
 		expect(commands.join(" ")).not.toMatch(/BODY|STORE|RFC822/);
+		const page = await lerCaixa(client(), "buscar", [
+			{
+				conta: "test",
+				pasta: "INBOX",
+				uidValidity: "2",
+				aposUid: 14,
+				desde: "2025-12-31T21:00-03:00",
+				antes: "2026-01-01T00:01:00Z",
+			},
+		]);
+		expect(page.mensagens).toMatchObject([
+			{
+				conta: "test",
+				pasta: "INBOX",
+				uidValidity: "2",
+				uid: 15,
+				assunto: "Vencimento ficticio",
+			},
+		]);
+		expect(page.proximoCursor).toBeNull();
+		expect(commands.join(" ")).not.toMatch(/BODY|STORE|RFC822|SELECT /);
 		const verify = client();
 		try {
 			await verify.connect();

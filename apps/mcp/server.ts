@@ -36,8 +36,6 @@ export function gateway(apiUrl: string) {
 								? { "retry-after": auth.headers.get("retry-after")! }
 								: {},
 				});
-			if (req.method !== "POST")
-				return new Response(null, { status: 405, headers: { Allow: "POST" } });
 			return await mcp(
 				req,
 				capabilities.parse(await auth.json()),

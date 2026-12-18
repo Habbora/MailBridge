@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS audit(
  seq bigserial PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS audit_tenant ON audit(tenant,seq DESC);
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS owner_id uuid;
+CREATE INDEX IF NOT EXISTS audit_owner ON audit(tenant,owner_id,seq DESC);
 CREATE INDEX IF NOT EXISTS agents_tenant ON agents(tenant);
 CREATE INDEX IF NOT EXISTS drafts_tenant ON drafts(tenant);
 CREATE TABLE IF NOT EXISTS panel_users(

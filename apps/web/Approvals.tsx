@@ -1,6 +1,99 @@
+import { t, locale } from "./i18n";
 import { Button } from "./components/ui/button";
-import type { DashboardState } from "../../packages/core/models";
+import type { DashboardState, ImapProposal } from "../../packages/core/models";
+import { changes } from "../../packages/core/tools";
 import type { Controls } from "./useDashboard";
+
+function MailboxChange({
+	item,
+	controls,
+}: {
+	item: ImapProposal;
+	controls: Controls;
+}) {
+	const { id, operacao, dados, previa } = item;
+	const title = t(changes[operacao]);
+	const { run, busy } = controls;
+	const messages = previa.mensagens ?? [];
+	return (
+		<>
+			<h3 className="text-base font-semibold">{title}</h3>
+			{item.virtual &&
+				(dados.destino === "Lixeira" || dados.pasta === "Lixeira") && (
+					<p className="bg-teal-50 p-2 rounded-lg">
+						{t("Lixeira virtual desta autorização no webmail")} ·{" "}
+						<code className="break-all">{item.virtual}</code>
+					</p>
+				)}
+			<p>
+				{t("Pasta")} <b>{dados.pasta}</b>
+				{previa.uidValidity && (
+					<small> · UIDVALIDITY {previa.uidValidity}</small>
+				)}
+			</p>
+			{dados.destino && (
+				<p>
+					{operacao === "editar_rascunho"
+						? t("Mover versão anterior para") + " "
+						: t("Destino") + " "}
+					<b>{dados.destino}</b>
+					{previa.destinoUidValidity ? (
+						<small> · UIDVALIDITY {previa.destinoUidValidity}</small>
+					) : (
+						<small> · {t("A pasta será criada ao aprovar")}</small>
+					)}
+				</p>
+			)}
+			{messages.length > 0 && (
+				<>
+					<b>
+						{messages.length === 1
+							? t("1 mensagem")
+							: t("{count} mensagens", {
+									count: messages.length.toLocaleString(locale),
+								})}
+					</b>
+					<ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 px-3">
+						{messages.map((m) => (
+							<li key={m.uid} className="py-2">
+								<small>
+									UID {m.uid} · {m.de.join(", ") || t("Remetente indisponível")}
+								</small>
+								<p>{m.assunto || t("Sem assunto")}</p>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+			{dados.texto && (
+				<div className="rounded-xl bg-slate-50 p-3 space-y-2">
+					<b>{t("Rascunho sem envio")}</b>
+					<p>{t("Para {email}", { email: dados.para ?? "" })}</p>
+					<p>{dados.assunto}</p>
+					<p className="whitespace-pre-wrap">{dados.texto}</p>
+				</div>
+			)}
+			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+				<Button
+					disabled={busy}
+					onClick={() =>
+						confirm(t("{action} nesta caixa?", { action: title })) &&
+						run("decidir", { id, operacao, aprovar: true })
+					}
+				>
+					{title}
+				</Button>
+				<Button
+					variant="destructive"
+					disabled={busy}
+					onClick={() => run("decidir", { id, aprovar: false })}
+				>
+					{t("Recusar proposta")}
+				</Button>
+			</div>
+		</>
+	);
+}
 
 export function Approvals({
 	data,
@@ -14,8 +107,10 @@ export function Approvals({
 	const email = (id: string) => contas.find((c) => c.id === id)?.email;
 	return (
 		<section className="card">
-			<h2>Envios para aprovação</h2>
-			{!fila.length && <p className="mt-4">Nenhum envio pendente.</p>}
+			<h2>{t("Propostas para aprovação")}</h2>
+			{!fila.length && (
+				<p className="mt-4">{t("Nenhuma proposta pendente.")}</p>
+			)}
 			{fila.map((draft) => (
 				<article
 					className="border-t border-slate-200 mt-4 pt-4 space-y-3 wrap-anywhere"
@@ -23,28 +118,44 @@ export function Approvals({
 				>
 					<small>
 						{agentes.find((a) => a.id === draft.agente)?.nome} ·{" "}
-						{email(draft.conta)} via{" "}
-						{contas.find((c) => c.id === draft.conta)?.smtp}
+						{email(draft.conta)}
+						{!("operacao" in draft) &&
+							" " +
+								t("via {server}", {
+									server:
+										contas.find((c) => c.id === draft.conta)?.smtp ?? "SMTP",
+								})}
 					</small>
-					<h2>Para {draft.para}</h2>
-					<b>{draft.assunto}</b>
-					<p className="whitespace-pre-wrap py-3">{draft.texto}</p>
-					<Button
-						disabled={busy}
-						onClick={() =>
-							confirm("Enviar agora para " + draft.para + "?") &&
-							run("decidir", { id: draft.id, aprovar: true })
-						}
-					>
-						Aprovar e enviar
-					</Button>
-					<Button
-						variant="destructive"
-						disabled={busy}
-						onClick={() => run("decidir", { id: draft.id, aprovar: false })}
-					>
-						Descartar
-					</Button>
+					{"operacao" in draft ? (
+						<MailboxChange item={draft} controls={controls} />
+					) : (
+						<>
+							<h2>{t("Para {email}", { email: draft.para })}</h2>
+							<b>{draft.assunto}</b>
+							<p className="whitespace-pre-wrap py-3">{draft.texto}</p>
+							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+								<Button
+									disabled={busy}
+									onClick={() =>
+										confirm(
+											t("Enviar agora para {email}?", { email: draft.para }),
+										) && run("decidir", { id: draft.id, aprovar: true })
+									}
+								>
+									{t("Aprovar e enviar")}
+								</Button>
+								<Button
+									variant="destructive"
+									disabled={busy}
+									onClick={() =>
+										run("decidir", { id: draft.id, aprovar: false })
+									}
+								>
+									{t("Descartar")}
+								</Button>
+							</div>
+						</>
+					)}
 				</article>
 			))}
 		</section>

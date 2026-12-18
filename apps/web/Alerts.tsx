@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
@@ -18,13 +19,13 @@ export function Alerts({ data, controls }: Props) {
 	if (!box)
 		return (
 			<p className="card">
-				Conecte uma caixa em Contas para configurar seus avisos.
+				{t("Conecte uma caixa em Contas para configurar seus avisos.")}
 			</p>
 		);
 	return (
 		<div className="space-y-5">
 			<label className="max-w-md">
-				Caixa monitorada
+				{t("Caixa monitorada")}
 				<select
 					value={box.id}
 					onChange={(e) => {
@@ -82,74 +83,80 @@ function InboxAlerts({
 					});
 				}}
 			>
-				<h2>Filtros de aviso</h2>
+				<h2>{t("Filtros de aviso")}</h2>
 				<label className="check">
 					<input
 						type="checkbox"
 						checked={enabled}
 						onChange={(e) => set(e.target.checked)}
 					/>
-					Ativar avisos desta caixa
+					<span className="min-w-0">
+						{t("Ativar avisos desta caixa")}
+						<span className="block font-medium text-teal-800 sm:hidden">
+							{box.email}
+						</span>
+					</span>
 				</label>
 				<label>
-					Palavras no assunto
+					{t("Palavras no assunto")}
 					<input
 						name="assuntos"
 						defaultValue={settings?.assuntos.join(", ")}
-						placeholder="cobrança, vencimento"
+						placeholder={t("cobrança, vencimento")}
 					/>
 				</label>
 				<label>
-					Remetentes exatos
+					{t("Remetentes exatos")}
 					<input
 						name="remetentes"
 						defaultValue={settings?.remetentes.join(", ")}
-						placeholder="financeiro@example.com"
+						placeholder={t("financeiro@example.com")}
 					/>
 				</label>
 				<label>
-					Recebido desde (UTC)
+					{t("Recebido desde (UTC)")}
 					<input type="date" name="desde" defaultValue={settings?.desde} />
 				</label>
 				<p>
-					Separe opções por vírgula. Basta uma opção de cada campo preenchido.
-					Informe ao menos um assunto ou remetente.
+					{t(
+						"Separe opções por vírgula. Basta uma opção de cada campo preenchido. Informe ao menos um assunto ou remetente.",
+					)}
 				</p>
 				<small>
-					Ao ativar, a primeira verificação registra a posição da caixa. Somente
-					mensagens posteriores podem gerar avisos. A verificação ocorre a cada
-					cinco minutos.
+					{t(
+						"Ao ativar, a primeira verificação registra a posição da caixa. Somente mensagens posteriores podem gerar avisos. A verificação ocorre a cada cinco minutos.",
+					)}
 				</small>
-				<Button disabled={controls.busy}>Salvar filtros</Button>
+				<Button disabled={controls.busy}>{t("Salvar filtros")}</Button>
 			</form>
 			<section className="card">
 				<div className="flex flex-wrap gap-3 justify-between items-center">
-					<h2>Avisos da INBOX</h2>
+					<h2>{t("Avisos da INBOX")}</h2>
 					<Button
 						variant="outline"
 						disabled={history.isFetching}
 						onClick={() => void history.refetch()}
 					>
-						Atualizar avisos
+						{t("Atualizar avisos")}
 					</Button>
 				</div>
 				<p className="my-3 text-teal-800">
 					{!settings
-						? "Avisos desativados"
+						? t("Avisos desativados")
 						: !settings.cursor
-							? "Aguardando a primeira verificação"
+							? t("Aguardando a primeira verificação")
 							: box.monitor?.ok
-								? "Monitor ativo"
-								: "Falha na última verificação"}
+								? t("Monitor ativo")
+								: t("Falha na última verificação")}
 				</p>
 				{history.error ? (
 					<p role="alert">{history.error.message}</p>
 				) : history.isPending ? (
-					<p>Carregando…</p>
+					<p>{t("Carregando…")}</p>
 				) : !items.length ? (
 					<div className="text-center py-12 text-slate-500">
 						<Bell className="mx-auto mb-3" />
-						Nenhum aviso registrado.
+						{t("Nenhum aviso registrado.")}
 					</div>
 				) : (
 					items.map((m) => (
@@ -158,8 +165,8 @@ function InboxAlerts({
 							key={m.seq}
 						>
 							<small>{date(m.recebido)}</small>
-							<h3 className="font-semibold">{m.assunto || "Sem assunto"}</h3>
-							<p>{m.de.join(", ") || "Remetente indisponível"}</p>
+							<h3 className="font-semibold">{m.assunto || t("Sem assunto")}</h3>
+							<p>{m.de.join(", ") || t("Remetente indisponível")}</p>
 						</article>
 					))
 				)}
@@ -169,11 +176,13 @@ function InboxAlerts({
 						disabled={history.isFetching}
 						onClick={() => void history.fetchNextPage()}
 					>
-						Ver anteriores
+						{t("Ver anteriores")}
 					</Button>
 				)}
 				<p className="text-slate-500 mt-4">
-					Visível neste espaço do painel. Sem corpo, anexos ou envio externo.
+					{t(
+						"Visível neste espaço do painel. Sem corpo, anexos ou envio externo.",
+					)}
 				</p>
 			</section>
 		</div>

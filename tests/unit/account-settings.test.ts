@@ -22,7 +22,7 @@ test("remove apenas modelos de fábrica intactos dos espaços antigos", () => {
 		custom,
 	]);
 });
-test("modelos isolados e edição sem perder permissões da caixa", async () => {
+test("modelos isolados, rotação de senha e nova autorização ao trocar a caixa", async () => {
 	const s = await fixture(async (c) => {
 		if (c.senha === "invalid") throw Error();
 		return { total: 1, uidValidity: "1", uidNext: 2 };
@@ -73,11 +73,20 @@ test("modelos isolados e edição sem perder permissões da caixa", async () => 
 		expect((await post("conta/editar", box, s.other)).ok).toBe(false);
 		const owner = await s.repo.tenant(s.admin);
 		expect((await s.repo.read(owner.id)).contas[0].senha).toBe("original");
+		for (const patch of [
+			{ email: "b@example.com" },
+			{ host: "other.example.com" },
+			{ smtp: "other.example.com" },
+			{ porta: 587 },
+		])
+			expect(
+				(await post("conta/editar", { ...box, ...patch, senha: "updated" }))
+					.status,
+			).toBe(409);
 		expect(
 			(
 				await post("conta/editar", {
 					...box,
-					email: "b@example.com",
 					senha: "updated",
 				})
 			).ok,
@@ -90,9 +99,22 @@ test("modelos isolados e edição sem perder permissões da caixa", async () => 
 		);
 		expect(edited).toMatchObject({
 			id,
-			email: "b@example.com",
+			email: account.email,
 			senha: "updated",
 		});
+		expect((await post("remover", { id: agent!.agent.id })).ok).toBe(true);
+		expect(
+			(
+				await post("conta/editar", {
+					...box,
+					email: "b@example.com",
+					senha: "updated",
+				})
+			).ok,
+		).toBe(true);
+		expect(
+			await s.repo.authorizedMailboxes(owner.id, agent!.agent.id, id),
+		).toEqual([]);
 		expect((await post("conta", account)).ok).toBe(true);
 		expect((await post("conta/editar", { ...account, id })).ok).toBe(false);
 	} finally {

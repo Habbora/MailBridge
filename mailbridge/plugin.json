@@ -1,18 +1,18 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "mailbridge",
-  "version": "1.2.0",
-  "description": "Pesquise e leia e-mails, consulte anexos e prepare respostas para aprovação no MailBridge.",
+  "version": "2.1.0",
+  "description": "Busque e-mails por pasta, leia mensagens e consulte anexos. Organize caixas, prepare rascunhos e envie e-mails conforme as permissões de cada conta.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "MailBridge",
-        "shortDescription": "Consulte e responda e-mails",
+        "shortDescription": "Consulte e organize e-mails",
         "category": "Productivity",
         "logo": "./assets/mail.svg",
         "composerIcon": "./assets/mail.svg",
         "defaultPrompt": [
-          "Liste minhas contas autorizadas.",
+          "Liste minhas contas e pastas autorizadas.",
           "Resuma os e-mails não lidos de hoje."
         ]
       }

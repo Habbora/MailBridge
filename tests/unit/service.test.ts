@@ -72,33 +72,34 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 				}),
 			);
 			assert.equal(
-				(await client.listTools()).tools.some((t) => t.name === "ler"),
+				(await client.listTools()).tools.some((t) => t.name === "read_message"),
 				ler,
 			);
 			const call = (name, args): Promise<any> =>
 				client.callTool({ name, arguments: args });
-			assert.deepEqual(JSON.parse((await call("contas", {})).content[0].text), [
-				{ id: a.id, email: a.email, host: a.host },
-			]);
+			assert.deepEqual(
+				JSON.parse((await call("list_accounts", {})).content[0].text),
+				[{ id: a.id, email: a.email, host: a.host }],
+			);
 			assert.equal(a.monitor.total, 3);
 			const names = (await client.listTools()).tools.map((t) => t.name);
 			for (const name of [
-				"baixar",
-				"anexos",
-				"propor_envio",
-				"propor_resposta",
+				"download_attachment",
+				"list_attachments",
+				"propose_email",
+				"propose_reply",
 			])
 				assert.equal(names.includes(name), ler);
-			assert(names.includes("buscar"));
+			assert(names.includes("search_messages"));
 			if (ler) {
 				const args = {
-					conta: a.id,
-					texto: "Teste",
-					para: "teste@example.com",
-					assunto: "Teste",
+					account: a.id,
+					text: "Teste",
+					to: "teste@example.com",
+					subject: "Teste",
 				};
 				const proposal = JSON.parse(
-					(await call("propor_envio", args)).content[0].text,
+					(await call("propose_email", args)).content[0].text,
 				);
 				assert.equal(enviados.length, 0);
 				const decision = { id: proposal.id, aprovar: true };
@@ -110,9 +111,9 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 				]);
 				assert.equal(results.filter((r) => r.ok).length, 1);
 				assert.equal(enviados.length, 1);
-				await call("propor_resposta", {
-					conta: a.id,
-					texto: "Resposta",
+				await call("propose_reply", {
+					account: a.id,
+					text: "Resposta",
 					uid: 1,
 					uidValidity: "1",
 				});
@@ -122,26 +123,26 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 				await post("decidir", { id: state.fila[0].id, aprovar: false });
 				assert.equal(enviados.length, 1);
 			}
-			assert.equal((await call("status", { conta: b.id })).isError, true);
+			assert.equal((await call("status", { account: b.id })).isError, true);
 			assert.equal(
-				JSON.parse((await call("status", { conta: a.id })).content[0].text)
+				JSON.parse((await call("status", { account: a.id })).content[0].text)
 					.total,
 				3,
 			);
 			const antes = (await (await post("estado")).json()).uso;
-			await call("status", { conta: a.id });
+			await call("status", { account: a.id });
 			const depois = (await (await post("estado")).json()).uso;
 			assert.equal(depois.acertos, antes.acertos + 1);
 			assert.equal(depois.consultas, antes.consultas);
 			for (let i = 0; i < 10 - (ler ? 6 : 4); i++) {
 				assert.equal(
-					(await call("status", { conta: a.id })).isError,
+					(await call("status", { account: a.id })).isError,
 					undefined,
 				);
 			}
-			const limite = await call("status", { conta: a.id });
+			const limite = await call("status", { account: a.id });
 			assert.equal(limite.isError, true);
-			assert.match(limite.content[0].text, /Limite de uso/);
+			assert.match(limite.content[0].text, /Rate limit/);
 			const { agentes } = await (await post("estado")).json();
 			await post("remover", { id: agentes[0].id });
 			assert.equal((await post("mcp", {}, chave)).status, 401);

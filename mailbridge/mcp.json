@@ -10,9 +10,10 @@
             "type": "oauth",
             "authorizationUrl": "https://mailbridge.habbora.com.br/api/oauth/authorize",
             "tokenUrl": "https://mailbridge.habbora.com.br/api/oauth/token",
+            "registrationUrl": "https://mailbridge.habbora.com.br/api/oauth/register",
             "resource": "https://mailbridge.habbora.com.br/mcp",
             "baseScopes": ["mailbridge"],
-            "client": {"mode":"provided","clientId":"mailbridge-chatgpt","tokenEndpointAuthMethod":"none"}
+            "client": { "mode": "dcr" }
           }
         }
       }

@@ -58,6 +58,7 @@ type Ticket = {
 type Grant = { tenant: string; id: string; issuer: string; clientId: string };
 type Code = Ticket & {
 	tenant: string;
+	ownerId?: string;
 	permissions: ReturnType<typeof agente.parse>;
 };
 export function mcpOAuth(redis: Redis, repo: Repository) {
@@ -93,6 +94,7 @@ export function mcpOAuth(redis: Redis, repo: Repository) {
 		tenant: string,
 		issuer: string,
 		preview = false,
+		ownerId?: string,
 	) {
 		if (typeof body.ticket !== "string") return failure();
 		const ticket = await read<Ticket>("ticket", body.ticket, !preview);
@@ -114,7 +116,7 @@ export function mcpOAuth(redis: Redis, repo: Repository) {
 		else {
 			if (body.allow !== true) return failure();
 			const permissions = agente.parse({ ...body, nome: ticket.name });
-			const code: Code = { ...ticket, tenant, permissions };
+			const code: Code = { ...ticket, tenant, permissions, ownerId };
 			dest.searchParams.set("code", await issue("code", code, 90));
 		}
 		return json({ redirect: dest.href });
@@ -257,11 +259,21 @@ export function mcpOAuth(redis: Redis, repo: Repository) {
 			const added = await repo.change(code.tenant, (s) => {
 				if (
 					!code.permissions.contas.every((i) =>
-						s.contas.some((c) => c.id === i),
+						s.contas.some(
+							(c) =>
+								c.id === i &&
+								(c.ownerId ?? code.tenant) === (code.ownerId ?? code.tenant) &&
+								(!code.permissions.permissoes?.[i].autoEnviar || !!c.smtp),
+						),
 					)
 				)
 					return false;
-				s.agentes.push({ ...code.permissions, id, hash: hash(token()) });
+				s.agentes.push({
+					...code.permissions,
+					ownerId: code.ownerId,
+					id,
+					hash: hash(token()),
+				});
 				return true;
 			});
 			if (!added) return failure("invalid_grant");

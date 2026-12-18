@@ -1,9 +1,17 @@
+import { t } from "./i18n";
+import { BoxEditor, envelopes } from "./BoxPermissions";
 import { Button } from "./components/ui/button";
 import type { DashboardState } from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
-import { Download, ShieldCheck, Copy } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { ShieldCheck } from "lucide-react";
+import { ChatGPTSetup, PluginDownload } from "./ChatGPTSetup";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./lib/api";
+import {
+	authorizedRoles,
+	FolderAccess,
+	FolderRoleSummary,
+} from "./FolderAccess";
 export function Agents({
 	data,
 	controls,
@@ -15,14 +23,18 @@ export function Agents({
 }) {
 	const { contas, agentes } = data;
 	const { busy, run, agent, remove, notify } = controls;
+	const selected = agent.watch("contas");
+	const permissions = agent.watch("permissoes");
+	const manager = agent.watch("gerenciar");
+	const client = useQueryClient();
 	const email = (id: string) => contas.find((c) => c.id === id)?.email;
 	const endpoint = location.origin + "/mcp";
 	async function copy(value: string) {
 		try {
 			await navigator.clipboard.writeText(value);
-			notify("Copiado para a área de transferência.");
+			notify(t("Copiado para a área de transferência."));
 		} catch {
-			window.prompt("Selecione e copie o texto", value);
+			window.prompt(t("Selecione e copie o texto"), value);
 		}
 	}
 	const preview = useQuery<{ name: string; local: boolean; origin: string }>({
@@ -34,39 +46,36 @@ export function Agents({
 	});
 	if (ticket && !preview.data)
 		return (
-			<p role="status">{preview.error?.message || "Verificando aplicativo…"}</p>
+			<p role="status">
+				{preview.error?.message || t("Verificando aplicativo…")}
+			</p>
 		);
 	const appName = preview.data?.name;
 	return (
 		<div
 			className={
-				ticket ? "" : "grid xl:grid-cols-[1fr_360px] gap-5 items-start"
+				ticket
+					? ""
+					: "grid xl:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start"
 			}
 		>
 			{!ticket && (
-				<section className="card">
-					<h2>Agentes MCP</h2>
-					<div className="flex flex-wrap items-center justify-between gap-2">
-						<code className="break-all text-sm">{endpoint}</code>
-						<Button variant="outline" onClick={() => copy(endpoint)}>
-							<Copy aria-hidden="true" />
-							Copiar URL do MCP
-						</Button>
-					</div>
-					<details className="mb-5 rounded-xl border border-slate-200 p-4">
+				<div className="min-w-0 space-y-5">
+					<ChatGPTSetup endpoint={endpoint} hasMailbox={contas.length > 0} />
+					<details className="card">
 						<summary className="cursor-pointer font-medium">
-							MCP personalizado · Codex e outros agentes
+							{t("MCP personalizado · Codex e outros agentes")}
 						</summary>
 						<div className="mt-3 grid gap-3 text-sm">
 							<p>
-								Escolha HTTP Streamable com OAuth. Cole a URL acima e deixe o
-								token e os cabeçalhos vazios. Clientes locais com registro
-								dinâmico podem abrir a autorização no navegador.
+								{t(
+									"Escolha HTTP Streamable com OAuth. Cole a URL acima e deixe o token e os cabeçalhos vazios. Clientes locais com registro dinâmico podem abrir a autorização no navegador.",
+								)}
 							</p>
 							<p>
-								Para o Codex, adicione o servidor e faça login se solicitado. Se
-								já houver um cadastro com token, remova a variável de token
-								desse cadastro antes de entrar.
+								{t(
+									"Para o Codex, adicione o servidor e faça login se solicitado. Se já houver um cadastro com token, remova a variável de token desse cadastro antes de entrar.",
+								)}
 							</p>
 							<code className="break-all">
 								codex mcp add mailbridge --url {endpoint}
@@ -80,7 +89,7 @@ export function Agents({
 										copy("codex mcp add mailbridge --url " + endpoint)
 									}
 								>
-									Copiar comando do Codex
+									{t("Copiar comando do Codex")}
 								</Button>
 								<Button
 									variant="outline"
@@ -101,156 +110,249 @@ export function Agents({
 										)
 									}
 								>
-									Copiar JSON MCP
+									{t("Copiar JSON MCP")}
 								</Button>
 							</div>
-							<p>
-								ChatGPT com configuração manual · OAuth, Client ID{" "}
-								<code>{__CHATGPT_CLIENT__}</code>, sem segredo. Escopo{" "}
-								<code>mailbridge</code>.
-							</p>
-							<Button
-								variant="outline"
-								className="justify-self-start"
-								onClick={() => copy(__CHATGPT_CLIENT__)}
-							>
-								Copiar Client ID do ChatGPT
-							</Button>
 						</div>
 					</details>
-					<div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
-						<div className="flex-1 basis-52">
-							<b>MailBridge para ChatGPT e Codex</b>
-							<span className="ml-2 inline-block rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-								v{__PLUGIN_VERSION__}
-							</span>
-							<p className="text-sm text-slate-500">
-								O ZIP inclui a configuração OAuth para {__PLUGIN_URL__}.
-								Autorize as caixas no navegador ao conectar.
-							</p>
-						</div>
-						<Button asChild variant="outline">
-							<a
-								href={`/mailbridge-plugin.zip?v=${__PLUGIN_VERSION__}`}
-								download={`mailbridge-plugin-v${__PLUGIN_VERSION__}.zip`}
-							>
-								<Download aria-hidden="true" />
-								Baixar plugin v{__PLUGIN_VERSION__} (ZIP)
-							</a>
-						</Button>
-					</div>
-					{!agentes.length && <p>Nenhum agente autorizado.</p>}
-					{agentes.map((a) => (
-						<div className="row" key={a.id}>
-							<div className="flex-1">
-								<b>{a.nome}</b>
-								<p>{a.contas.map(email).join(", ")}</p>
-								<small>
-									Envelopes {a.ler && " · Leitura"} {a.anexos && " · Anexos"}{" "}
-									{a.enviar && " · Propostas"}
-								</small>
+					<section className="card">
+						<h2 className="mb-3">{t("Agentes autorizados")}</h2>
+						{!agentes.length && <p>{t("Nenhum agente autorizado.")}</p>}
+						{agentes.map((a) => (
+							<div className="row" key={a.id}>
+								<div className="flex-1">
+									<b>{a.nome}</b>
+									<p>{a.contas.map(email).join(", ")}</p>
+									{a.gerenciar && (
+										<p className="text-teal-700">
+											{t("Gerenciador de cadastros")}
+										</p>
+									)}
+									{!a.permissoes && (
+										<small>
+											{t("Envelopes")} {a.ler && t(" · Leitura")}{" "}
+											{a.anexos && t(" · Anexos")}{" "}
+											{a.organizar && t(" · Organização")}
+											{a.rascunhos && t(" · Rascunhos")}
+											{a.enviar && t(" · Propostas de envio")}
+										</small>
+									)}
+									{a.permissoes &&
+										a.contas.map((id) => {
+											const p = a.permissoes![id];
+											return (
+												<p key={id} className="text-xs mt-1 text-slate-600">
+													{email(id)} · {t("Envelopes")}{" "}
+													{p.ler && t(" · Leitura")}{" "}
+													{p.anexos && t(" · Anexos")}{" "}
+													{p.organizar && t(" · Organização")}{" "}
+													{p.rascunhos && t(" · Rascunhos")}{" "}
+													{p.apagar && t(" · Apagar")}{" "}
+													{p.restaurar && t(" · Restaurar")}{" "}
+													{(p.apagar || p.restaurar) &&
+														(p.lixeiraVirtual
+															? t(" · Lixeira virtual")
+															: t(" · Lixeira real"))}{" "}
+													{p.enviar && t(" · Propostas")}{" "}
+													{p.autoEnviar && (
+														<strong className="text-amber-800">
+															{" "}
+															{t("· Autoenvio")}
+														</strong>
+													)}
+												</p>
+											);
+										})}
+									<details className="mt-3 text-xs">
+										<summary className="cursor-pointer">
+											{t("Pastas autorizadas")}
+										</summary>
+										{a.contas.map((id) => (
+											<p key={id}>
+												{email(id)} — {(a.pastas?.[id] ?? ["INBOX"]).join(", ")}
+												<FolderRoleSummary assigned={a.especiais?.[id]} />
+											</p>
+										))}
+									</details>
+								</div>
+								<Button
+									variant="destructive"
+									disabled={busy}
+									onClick={() => remove(a)}
+								>
+									{t("Revogar")}
+								</Button>
 							</div>
-							<Button
-								variant="destructive"
-								disabled={busy}
-								onClick={() => remove(a)}
-							>
-								Revogar
-							</Button>
-						</div>
-					))}
-				</section>
-			)}
-			<form
-				className="card"
-				onSubmit={agent.handleSubmit((v) => {
-					if (!v.contas.length) return notify("Selecione uma conta.");
-					if (ticket) run("oauth/consent", { ...v, ticket, allow: true });
-					else run("agente", v);
-				})}
-			>
-				{ticket ? (
-					<>
-						<h2>Conectar a {appName}</h2>
-						{preview.data?.local && (
-							<p
-								role="alert"
-								className="rounded-lg bg-amber-50 p-3 text-amber-950"
-							>
-								O nome é informado pelo aplicativo e não foi verificado.
-								Autorize apenas se iniciou o login neste dispositivo. Retorno
-								para {preview.data.origin}.
-							</p>
-						)}
-						<p>
-							Espaço <b>{data.name}</b>
-						</p>
-						<p>
-							O aplicativo poderá consultar as caixas selecionadas e renovar o
-							acesso até você revogá-lo em Agentes. Cada envio exige sua
-							aprovação no painel.
-						</p>
-						{!contas.length && (
-							<p>
-								Conecte uma caixa no{" "}
-								<a href="/" target="_blank" rel="noreferrer">
-									painel
-								</a>{" "}
-								e atualize esta página.
-							</p>
-						)}
-					</>
-				) : (
-					<>
-						<h2>Autorizar agente</h2>
-						<label>
-							Nome do agente
-							<input required maxLength={80} {...agent.register("nome")} />
-						</label>
-					</>
-				)}
-				<b>Caixas permitidas</b>
-				<small>Inclui consulta de totais, assuntos e remetentes.</small>
-				<div className="space-y-3 max-h-56 overflow-auto">
-					{contas.map((c) => (
-						<label className="check" key={c.id}>
-							<input
-								type="checkbox"
-								value={c.id}
-								{...agent.register("contas")}
-							/>
-							{c.email}
-						</label>
-					))}
+						))}
+					</section>
 				</div>
-				<b>Permissões adicionais</b>
-				{(["ler", "anexos", "enviar"] as const).map((field, i) => (
-					<label key={field} className="check">
-						<input type="checkbox" {...agent.register(field)} />
-						{
-							[
-								"Ler corpo das mensagens",
-								"Listar e baixar anexos",
-								"Propor envios e respostas",
-							][i]
+			)}
+			<div className="min-w-0 space-y-5">
+				{!ticket && <PluginDownload />}
+				<form
+					className="card"
+					onSubmit={agent.handleSubmit((v) => {
+						if (!v.contas.length && !v.gerenciar)
+							return notify(t("Selecione uma conta."));
+						const pastas = Object.fromEntries(
+							v.contas.map((id) => [id, v.pastas[id] ?? ["INBOX"]]),
+						);
+						if (Object.values(pastas).some((list) => !list.length))
+							return notify(t("Escolha ao menos uma pasta por caixa."));
+						const especiais: typeof v.especiais = {};
+						for (const id of v.contas) {
+							const roles = authorizedRoles(
+								client,
+								id,
+								pastas[id],
+								v.especiais[id],
+							);
+							if (roles) especiais[id] = roles;
 						}
+						const permissoes = Object.fromEntries(
+							v.contas.map((id) => [id, v.permissoes[id] ?? envelopes]),
+						);
+						const automatic = v.contas
+							.filter((id) => permissoes[id].autoEnviar)
+							.map(email);
+						if (
+							automatic.length &&
+							!confirm(
+								t(
+									"Permitir que o agente envie sem aprovação pelo painel nas caixas {boxes}?",
+									{ boxes: automatic.join(", ") },
+								),
+							)
+						)
+							return;
+						const consent = {
+							nome: v.nome,
+							contas: v.contas,
+							gerenciar: v.gerenciar,
+							permissoes,
+							pastas,
+							especiais,
+						};
+						if (ticket)
+							run("oauth/consent", { ...consent, ticket, allow: true });
+						else run("agente", consent);
+					})}
+				>
+					{ticket ? (
+						<>
+							<h2>{t("Conectar a {app}", { app: appName })}</h2>
+							{preview.data?.local && (
+								<p
+									role="alert"
+									className="rounded-lg bg-amber-50 p-3 text-amber-950"
+								>
+									{t(
+										"O nome é informado pelo aplicativo e não foi verificado. Autorize apenas se iniciou o login neste dispositivo. Retorno para {origin}.",
+										{ origin: preview.data.origin },
+									)}
+								</p>
+							)}
+							<p>
+								{t("Espaço")} <b>{data.name}</b>
+							</p>
+							<p>
+								{t(
+									"O aplicativo poderá consultar as caixas selecionadas e renovar o acesso até você revogá-lo em Agentes.",
+								)}
+							</p>
+							{!contas.length && (
+								<p>
+									{t("Conecte uma caixa no")}{" "}
+									<a href="/app" target="_blank" rel="noreferrer">
+										{t("painel")}
+									</a>{" "}
+									{t("e atualize esta página.")}
+								</p>
+							)}
+						</>
+					) : (
+						<>
+							<h2>{t("Token manual")}</h2>
+							<p className="text-slate-600">
+								{t(
+									"Use apenas em clientes que exigem um token. Para o ChatGPT, escolha OAuth.",
+								)}
+							</p>
+							<label>
+								{t("Nome do agente")}
+								<input required maxLength={80} {...agent.register("nome")} />
+							</label>
+						</>
+					)}
+					<label className="check">
+						<input type="checkbox" {...agent.register("gerenciar")} />
+						{t("Gerenciar cadastros de caixas")}
 					</label>
-				))}
-				<Button disabled={busy || !contas.length}>
-					<ShieldCheck />
-					{ticket ? "Autorizar " + appName : "Gerar token MCP"}
-				</Button>
-				{ticket && (
-					<Button
-						type="button"
-						variant="outline"
-						disabled={busy}
-						onClick={() => run("oauth/consent", { ticket, allow: false })}
-					>
-						Cancelar
+					<small>
+						{t(
+							"Permite configurar provedores e gerar links pessoais. Você escolhe o acesso a cada caixa ao conectá-la.",
+						)}
+					</small>
+					<b>{t("Caixas permitidas")}</b>
+					<small>
+						{t("Inclui consulta de totais, assuntos e remetentes.")}
+					</small>
+					<div className="space-y-3 max-h-56 overflow-auto">
+						{contas.map((c) => (
+							<label className="check" key={c.id}>
+								<input
+									type="checkbox"
+									value={c.id}
+									{...agent.register("contas")}
+								/>
+								{c.email}
+							</label>
+						))}
+					</div>
+					{contas
+						.filter((c) => selected.includes(c.id))
+						.map((c) => (
+							<section
+								key={c.id}
+								className="grid gap-3 border-t pt-4 border-slate-200"
+							>
+								<b className="wrap-anywhere">{c.email}</b>
+								<BoxEditor
+									value={permissions[c.id] ?? envelopes}
+									smtp={c.smtpEnabled ?? !!c.smtp}
+									onChange={(v) =>
+										agent.setValue(
+											("permissoes." + c.id) as `permissoes.${string}`,
+											v,
+										)
+									}
+								/>
+								<FolderAccess conta={c.id} email={c.email} agent={agent} />
+							</section>
+						))}
+					<small>
+						{t(
+							"Alterações de pastas, mensagens e rascunhos passam pelo painel. Para editar um rascunho, habilite também Apagar.",
+						)}
+					</small>
+					<Button disabled={busy || (!manager && !contas.length)}>
+						<ShieldCheck />
+						{ticket
+							? t("Autorizar {app}", { app: appName })
+							: t("Gerar token MCP")}
 					</Button>
-				)}
-			</form>
+					{ticket && (
+						<Button
+							type="button"
+							variant="outline"
+							disabled={busy}
+							onClick={() => run("oauth/consent", { ticket, allow: false })}
+						>
+							{t("Cancelar")}
+						</Button>
+					)}
+				</form>
+			</div>
 		</div>
 	);
 }

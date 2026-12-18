@@ -1,12 +1,7 @@
-import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App } from "./App";
-import "./style.css";
-const client = new QueryClient({
-	defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
-});
-createRoot(document.getElementById("root")!).render(
-	<QueryClientProvider client={client}>
-		<App />
-	</QueryClientProvider>,
-);
+import { mount } from "./mount";
+import { Landing } from "./Landing";
+
+const params = new URLSearchParams(location.search);
+if (["mcp", "confirmar", "redefinir"].some((key) => params.has(key))) {
+	location.replace("/app" + location.search + location.hash);
+} else mount(<Landing />);

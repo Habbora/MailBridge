@@ -1,13 +1,25 @@
+import {
+	visibleFolders,
+	physicalPath,
+	trashAlias,
+	reservedPath,
+} from "./trash";
 import { ImapFlow } from "imapflow";
+import { imapCapabilities } from "./imap-capabilities";
+import { resolveFolderRoles } from "./folder-roles";
+import type { FolderRoles } from "./models";
+import { mailEndpoint } from "./mail-endpoint";
 import { scanInbox } from "./alerts";
-import { attachments, readText, address } from "./message";
+import { attachments, readText } from "./message";
+import { envelope, search, SearchError } from "./search";
+import { folderName, isChange } from "./tools";
 export async function consultar(
 	{ host, email, senha, access_token }: any,
 	op,
 	args,
 ) {
 	const client = new ImapFlow({
-		host,
+		...(await mailEndpoint(host)),
 		port: 993,
 		secure: true,
 		tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
@@ -28,40 +40,42 @@ export async function consultar(
 	}
 }
 
-const CAP = 16384;
-const endereco = (items) =>
-	(items ?? [])
-		.slice(0, 3)
-		.map((x) => x.address)
-		.filter(Boolean);
-function parteTexto(node) {
-	if (
-		!node ||
-		node.disposition === "attachment" ||
-		node.dispositionParameters?.filename ||
-		node.parameters?.name
-	)
-		return null;
-	if (node.type?.toLowerCase() === "text/plain") return node;
-	if (!node.type?.toLowerCase().startsWith("multipart/")) return null;
-	for (const child of node.childNodes ?? []) {
-		const found = parteTexto(child);
-		if (found) return found;
+async function listFolders(
+	client: ImapFlow,
+	allowed?: string[],
+	assigned?: FolderRoles,
+	virtual?: string,
+) {
+	// Somente o painel omite a lista. Uma lista vazia nunca concede acesso.
+	const permitted = allowed === undefined ? undefined : new Set(allowed);
+	const pastas: { pasta: string; usoEspecial?: string }[] = [];
+	const list = await client.list();
+	const { folders } = resolveFolderRoles(
+		virtual ? visibleFolders(list, assigned?.lixeira) : list,
+		virtual ? { rascunhos: assigned?.rascunhos } : assigned,
+	);
+	if (virtual && permitted?.has(trashAlias)) folders.set(trashAlias, "\\Trash");
+	for (const [pasta, usoEspecial] of folders) {
+		if (permitted && (reservedPath(pasta) || !permitted.has(pasta))) continue;
+		pastas.push({ pasta, ...(usoEspecial && { usoEspecial }) });
 	}
-	return null;
+	return { pastas };
 }
+
 export async function lerCaixa(client, action, args: any[] = []) {
 	const allowed = [
 		"status",
 		"monitor",
 		"listar",
+		"listar_pastas",
 		"ler",
 		"buscar",
 		"anexos",
 		"baixar",
 		"resposta",
 	];
-	if (!allowed.includes(action)) throw Error("comando inválido");
+	if (!allowed.includes(action) && !isChange(action))
+		throw Error("comando inválido");
 	if (
 		["ler", "anexos", "baixar", "resposta"].includes(action) &&
 		(args.length < 2 ||
@@ -71,69 +85,115 @@ export async function lerCaixa(client, action, args: any[] = []) {
 		throw Error("use ler UIDVALIDITY UID");
 	await client.connect();
 	try {
-		const lock = await client.getMailboxLock("INBOX", { readOnly: true });
+		if (isChange(action)) {
+			const { organize } = await import("./organization");
+			return await organize(client, action, args[0]);
+		}
+		if (action === "listar_pastas")
+			return await listFolders(
+				client,
+				args[0].pastas,
+				args[0].especiais,
+				args[0].virtual,
+			);
+		const options =
+			action === "buscar" ? args[0] : { pasta: args[3], conta: args[4] };
+		const { pasta: logical = "INBOX", conta } = options;
+		const scope = action === "buscar" ? options : args[5];
+		if (conta && reservedPath(logical)) throw Error();
+		const pasta =
+			logical === trashAlias && scope?.virtual
+				? physicalPath(client.namespace?.prefix, scope.virtual)
+				: logical;
+		if (scope?.virtual && logical === trashAlias) {
+			const storage = (await client.list()).find((f) => f.path === pasta);
+			if (!storage) {
+				if (
+					!["status", "listar", "buscar"].includes(action) ||
+					options.uidValidity ||
+					options.cursor ||
+					options.uid ||
+					options.aposUid
+				)
+					throw new SearchError(
+						"A pasta está vazia. Consulte seu estado novamente.",
+					);
+				return {
+					conta,
+					pasta: logical,
+					total: 0,
+					...(action === "status"
+						? { recursosImap: imapCapabilities(client) }
+						: { mensagens: [] }),
+					...(action === "buscar" && { encontradas: 0, proximoCursor: null }),
+				};
+			}
+			if (
+				storage.specialUse ||
+				!resolveFolderRoles([storage]).folders.has(pasta)
+			)
+				throw Error();
+		}
+		if (
+			scope?.virtual &&
+			logical !== trashAlias &&
+			logical !== "INBOX" &&
+			!visibleFolders(await client.list(), scope.especiais?.lixeira).some(
+				(f) => f.path === logical,
+			)
+		)
+			throw Error();
+		if (!folderName.safeParse(pasta).success || !pasta.trim())
+			throw new SearchError("Pasta inválida.");
+		// ImapFlow acrescenta o prefixo do namespace a caminhos relativos.
+		// Exija o nome exato antes mesmo de emitir EXAMINE.
+		const prefix = client.namespace?.prefix;
+		if (
+			pasta !== "INBOX" &&
+			(pasta.toUpperCase() === "INBOX" || (prefix && !pasta.startsWith(prefix)))
+		)
+			throw new SearchError(
+				"Use o caminho completo retornado por listar_pastas.",
+			);
+		const lock = await client.getMailboxLock(pasta, { readOnly: true });
 		try {
 			if (!client.mailbox?.readOnly)
 				throw Error("abertura somente leitura não confirmada");
 			const box = client.mailbox;
+			if (box.path !== undefined && box.path !== pasta)
+				throw new SearchError("A pasta aberta difere da solicitada.");
 			const status = {
 				total: box.exists,
 				uidValidity: String(box.uidValidity),
 				uidNext: Number(box.uidNext),
 			};
-			if (action === "status") return status;
+			const folder = { conta, pasta: logical, uidValidity: status.uidValidity };
+			if (action === "status")
+				return options.pasta !== undefined || conta
+					? { ...status, ...folder, recursosImap: imapCapabilities(client) }
+					: status;
 			if (action === "monitor")
 				return await scanInbox(client, status, args[0], args[1]);
-			if (action === "buscar") {
-				const { de, assunto, texto, desde, antes, naoLidas } = args[0];
-				const ids = await client.search(
-					{
-						...(de && { from: de }),
-						...(assunto && { subject: assunto }),
-						...(texto && { body: texto }),
-						...(desde && { since: new Date(desde) }),
-						...(antes && { before: new Date(antes) }),
-						...(naoLidas && { seen: false }),
-						all: true,
-					},
-					{ uid: true },
-				);
-				const rows = ids?.length
-					? await client.fetchAll(
-							ids.slice(-30).join(","),
-							{ envelope: true, internalDate: true },
-							{ uid: true },
-						)
-					: [];
+			if (action === "buscar")
 				return {
 					...status,
-					encontradas: ids.length || 0,
-					mensagens: rows.reverse().map((m) => ({
-						uid: m.uid,
-						recebido: m.internalDate,
-						de: address(m.envelope?.from),
-						assunto: m.envelope?.subject?.slice(0, 200),
-					})),
+					...folder,
+					...(await search(client, folder, options)),
 				};
-			}
 			if (action === "listar") {
-				if (!box.exists) return { ...status, mensagens: [] };
+				if (!box.exists) return { ...status, ...folder, mensagens: [] };
 				const rows = await client.fetchAll(
 					`${Math.max(1, box.exists - 9)}:${box.exists}`,
 					{ envelope: true, internalDate: true },
 				);
 				return {
 					...status,
-					mensagens: rows.reverse().map((m) => ({
-						uid: m.uid,
-						recebido: m.internalDate,
-						de: address(m.envelope?.from),
-						assunto: m.envelope?.subject?.slice(0, 200),
-					})),
+					...folder,
+					mensagens: rows.reverse().map((m) => envelope(m, folder)),
 				};
 			}
 			if (args[0] !== status.uidValidity)
-				throw Error("UIDVALIDITY mudou; execute listar de novo");
+				throw new SearchError("UIDVALIDITY mudou. Consulte a pasta novamente.");
 			const msg = await client.fetchOne(
 				Number(args[1]),
 				{ envelope: true, bodyStructure: true },
@@ -151,7 +211,7 @@ export async function lerCaixa(client, action, args: any[] = []) {
 			}
 			if (action === "anexos" || action === "baixar")
 				return await attachments(client, msg, action, args[2]);
-			return await readText(client, msg);
+			return { ...folder, ...(await readText(client, msg)) };
 		} finally {
 			lock.release();
 		}

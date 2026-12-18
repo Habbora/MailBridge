@@ -56,13 +56,20 @@ test("cofre antigo preserva permissões, credenciais, histórico, fila e IDs", a
 		const encoded = Buffer.concat([c.update(JSON.stringify(state)), c.final()]);
 		const raw = Buffer.concat([iv, c.getAuthTag(), encoded]).toString("base64");
 		await db.create("Principal", admin, root, vault(key).open(raw));
-		expect(await db.read(root, true)).toEqual(state);
+		// Old events remain encrypted in storage. The original workspace
+		// principal cannot claim events without reliable attribution.
+		const visible = { ...state, historico: [] };
+		expect(await db.read(root, true)).toEqual(visible);
+		expect(
+			(await pg.query("select seq from audit where owner_id is null")).rows,
+		).toHaveLength(1);
 		expect((await db.agent(agentToken))?.tenant).toEqual(root);
+		expect(await db.authorizedMailboxes(root, a)).toEqual(state.contas);
 		expect(
 			JSON.stringify(await pg.query("select * from mailboxes")),
 		).not.toContain("senha-ficticia");
 		await expect(db.create("Principal", admin, root, state)).rejects.toThrow();
-		expect(await db.read(root, true)).toEqual(state);
+		expect(await db.read(root, true)).toEqual(visible);
 	} finally {
 		await pg.close();
 	}

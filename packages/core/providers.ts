@@ -1,5 +1,8 @@
 import { randomBytes, createHash } from "node:crypto";
 import nodemailer from "nodemailer";
+import { mailEndpoint } from "./mail-endpoint";
+import { hash, token } from "./crypto";
+import type { Language } from "./models";
 
 import { publicOrigin } from "./origin";
 const redirect_uri =
@@ -38,6 +41,18 @@ export const disponiveis = () =>
 		}
 	});
 
+// Never forward a provider access token to a host selected by an agent.
+// Both endpoints must match the provider's fixed server configuration.
+export function providerForTemplate(template: { host: string; smtp?: string }) {
+	return (disponiveis() as (keyof typeof providers)[]).find((name) => {
+		const server = providers[name];
+		return (
+			template.host.toLowerCase() === server.host &&
+			(!template.smtp || template.smtp.toLowerCase() === server.smtp)
+		);
+	});
+}
+
 async function trocar(provider, params) {
 	const { token, client_id, client_secret } = config(provider);
 	const res = await fetch(token, {
@@ -52,24 +67,69 @@ async function trocar(provider, params) {
 	return data;
 }
 
-export function fluxo() {
-	const pending = new Map<string, any>();
+export type MailOAuthSession = {
+	tenant: string;
+	ownerId: string;
+	sessionHash: string;
+};
+type MailOAuthPending = MailOAuthSession & {
+	provider: keyof typeof providers;
+	email: string;
+	language?: Language;
+	manager?: string;
+	code_verifier: string;
+	expires: number;
+};
+
+// A login hint is not a provider assertion. Gmail exposes the primary
+// address via the existing mail scope. Exchange authorizes the exact
+// mailbox (including delegated addresses) during the IMAP status check.
+async function checkGoogleMailbox(email: string, accessToken: string) {
+	const res = await fetch(
+		"https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress",
+		{
+			headers: { Authorization: "Bearer " + accessToken },
+			redirect: "error",
+			signal: AbortSignal.timeout(10000),
+		},
+	);
+	if (!res.ok) throw Error("OAuth");
+	const profile = (await res.json()) as { emailAddress?: string };
+	if (profile.emailAddress?.toLowerCase() !== email.toLowerCase())
+		throw Error("OAuth");
+}
+
+export function fluxo(now: () => number = Date.now) {
+	const pending = new Map<string, MailOAuthPending>();
+	const received = new Map<string, MailOAuthPending & { code: string }>();
 	return {
-		iniciar(provider, email, tenant) {
+		iniciar(
+			provider: keyof typeof providers,
+			email: string,
+			session: MailOAuthSession,
+			manager?: string,
+			language?: Language,
+		) {
+			if (!session?.tenant || !session.ownerId || !session.sessionHash)
+				throw Error("OAuth");
 			const { authorize, scope, client_id } = config(provider);
-			const state = randomBytes(32).toString("hex");
+			const state = token();
 			const code_verifier = randomBytes(48).toString("base64url");
 			const code_challenge = createHash("sha256")
 				.update(code_verifier)
 				.digest("base64url");
-			for (const [k, v] of pending)
-				if (v.expires < Date.now()) pending.delete(k);
+			for (const requests of [pending, received])
+				for (const [k, v] of requests)
+					if (v.expires <= now()) requests.delete(k);
+			if (pending.size + received.size >= 4096) throw Error("OAuth");
 			pending.set(state, {
-				tenant,
+				...session,
+				manager,
+				language,
 				provider,
 				email,
 				code_verifier,
-				expires: Date.now() + 600000,
+				expires: now() + 600000,
 			});
 			return (
 				authorize +
@@ -88,24 +148,74 @@ export function fluxo() {
 				})
 			);
 		},
-		async concluir(params) {
+		// The provider navigation does not have the Strict panel cookie.
+		// Consume state, keep the code server-side and issue a new one-use receipt.
+		receber(params: URLSearchParams) {
 			const state = params.get("state") ?? "";
+			const code = params.get("code");
 			const entry = pending.get(state);
 			pending.delete(state);
-			if (!entry || entry.expires < Date.now() || !params.get("code"))
+			if (
+				!entry ||
+				entry.expires <= now() ||
+				params.has("error") ||
+				params.getAll("state").length !== 1 ||
+				params.getAll("code").length !== 1 ||
+				!code ||
+				code.length > 8192
+			)
+				throw Error();
+			const receipt = token();
+			received.set(hash(receipt), {
+				...entry,
+				code,
+				expires: Math.min(entry.expires, now() + 120000),
+			});
+			return receipt;
+		},
+		cancelar(receipt: string) {
+			received.delete(hash(receipt));
+		},
+		async concluir(receipt: string, session: MailOAuthSession) {
+			const key = hash(receipt);
+			const entry = received.get(key);
+			received.delete(key);
+			if (
+				!entry ||
+				entry.expires <= now() ||
+				session.tenant !== entry.tenant ||
+				session.ownerId !== entry.ownerId ||
+				session.sessionHash !== entry.sessionHash
+			)
 				throw Error();
 			const { provider, email, code_verifier } = entry;
 			const { refresh_token, access_token } = await trocar(provider, {
 				grant_type: "authorization_code",
-				code: params.get("code"),
+				code: entry.code,
 				redirect_uri,
 				code_verifier,
 			});
-			if (!refresh_token) throw Error();
+			if (
+				typeof refresh_token !== "string" ||
+				!refresh_token ||
+				typeof access_token !== "string"
+			)
+				throw Error();
+			if (provider === "google") await checkGoogleMailbox(email, access_token);
 			const { host, smtp } = providers[provider];
 			return {
 				tenant: entry.tenant,
-				account: { email, host, smtp, porta: 587, provider, refresh_token },
+				manager: entry.manager,
+				ownerId: entry.ownerId,
+				account: {
+					email,
+					host,
+					smtp,
+					porta: 587,
+					provider,
+					refresh_token,
+					language: entry.language,
+				},
 				access_token,
 			};
 		},
@@ -119,10 +229,11 @@ export async function renovar(account) {
 }
 export async function enviar(c, draft) {
 	const transport = nodemailer.createTransport({
-		host: c.smtp,
+		...(await mailEndpoint(c.smtp)),
 		port: c.porta,
 		secure: c.porta === 465,
 		requireTLS: true,
+		forceAuth: true,
 		tls: { minVersion: "TLSv1.2", rejectUnauthorized: true },
 		connectionTimeout: 15000,
 		socketTimeout: 30000,

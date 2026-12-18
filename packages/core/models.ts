@@ -20,7 +20,10 @@ export interface MailAlert {
 	assunto: string;
 	recebido: string;
 }
+export type Language = "pt-BR" | "en" | "es-ES";
 export interface Mailbox {
+	language?: Language;
+	ownerId?: string;
 	avisos?: AlertSettings;
 	id: string;
 	email: string;
@@ -32,7 +35,22 @@ export interface Mailbox {
 	refresh_token?: string;
 	monitor?: Monitor;
 }
+export type FolderRoles = { rascunhos?: string; lixeira?: string };
+export type BoxPermissions = {
+	ler: boolean;
+	anexos: boolean;
+	organizar: boolean;
+	apagar: boolean;
+	restaurar: boolean;
+	lixeiraVirtual: boolean;
+	rascunhos: boolean;
+	enviar: boolean;
+	autoEnviar: boolean;
+};
 export interface Agent {
+	ownerId?: string;
+	gerenciar?: boolean;
+	permissoes?: Record<string, BoxPermissions>;
 	id: string;
 	nome: string;
 	hash: string;
@@ -40,8 +58,72 @@ export interface Agent {
 	ler: boolean;
 	enviar?: boolean;
 	anexos?: boolean;
+	organizar?: boolean;
+	rascunhos?: boolean;
+	pastas?: Record<string, string[]>;
+	especiais?: Record<string, FolderRoles>;
+}
+// A legacy agent or mailbox without an owner belongs exclusively to the
+// original workspace principal. A stored link alone never delegates ownership.
+export function assignedMailbox(
+	tenant: string,
+	ownerId: string,
+	agent: Agent | undefined,
+	mailbox: Mailbox | undefined,
+) {
+	return (
+		!!agent &&
+		!!mailbox &&
+		(agent.ownerId ?? tenant) === ownerId &&
+		(mailbox.ownerId ?? tenant) === ownerId &&
+		agent.contas.includes(mailbox.id)
+	);
+}
+
+export function sameMailbox(
+	tenant: string,
+	ownerId: string,
+	agent: Agent,
+	expected: Mailbox,
+	boxes: Mailbox[],
+) {
+	return (
+		assignedMailbox(tenant, ownerId, agent, expected) &&
+		boxes.some(
+			(box) =>
+				box.id === expected.id &&
+				assignedMailbox(tenant, ownerId, agent, box) &&
+				box.email === expected.email &&
+				box.host === expected.host &&
+				box.smtp === expected.smtp &&
+				box.porta === expected.porta &&
+				box.provider === expected.provider,
+		)
+	);
+}
+export interface ImapProposal {
+	ownerId?: string;
+	virtual?: string;
+	id: string;
+	agente: string;
+	conta: string;
+	operacao: import("./tools").Change;
+	especiais?: FolderRoles;
+	dados: {
+		conta: string;
+		pasta: string;
+		destino?: string;
+		uidValidity?: string;
+		uids?: number[];
+		uid?: number;
+		para?: string;
+		assunto?: string;
+		texto?: string;
+	};
+	previa: import("./organization").OrganizationPreview;
 }
 export interface Draft {
+	ownerId?: string;
 	id: string;
 	agente: string;
 	conta: string;
@@ -49,6 +131,7 @@ export interface Draft {
 	para: string;
 	assunto: string;
 	referencia?: string;
+	pasta?: string;
 }
 export interface Audit {
 	quando: string;
@@ -57,7 +140,12 @@ export interface Audit {
 	conta?: string;
 	ok: boolean;
 }
+export type AuditEvent = Audit & { ownerId: string } & (
+		| { agentId: string; mailboxId?: never; conta?: never }
+		| { agentId?: string; mailboxId: string; conta: string }
+	);
 export type ProviderTemplate = {
+	ownerId?: string;
 	id: string;
 	nome: string;
 	host: string;
@@ -68,7 +156,7 @@ export type State = {
 	modelos?: ProviderTemplate[];
 	contas: Mailbox[];
 	agentes: Agent[];
-	fila: Draft[];
+	fila: (Draft | ImapProposal)[];
 	historico: Audit[];
 };
 export interface Usage {
@@ -90,10 +178,18 @@ export interface Usage {
 export interface DashboardState {
 	modelos: ProviderTemplate[];
 	name: string;
-	uso: Usage;
+	counts: {
+		accounts: number;
+		agents: number;
+		approvals: number;
+		failures: number;
+	};
+	uso?: Usage;
 	oauth: string[];
-	contas: Omit<Mailbox, "senha" | "refresh_token">[];
+	contas: (Omit<Mailbox, "senha" | "refresh_token"> & {
+		smtpEnabled?: boolean;
+	})[];
 	agentes: Omit<Agent, "hash">[];
-	fila: Draft[];
+	fila: (Draft | ImapProposal)[];
 	historico: Audit[];
 }

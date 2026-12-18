@@ -1,4 +1,7 @@
-import { docsPath, pluginDownload } from "../web/docs-path";
+import { manager } from "./manager";
+import { platformService } from "./platform";
+import { pluginDownload } from "../web/docs-path";
+import { webHeaders, webResource } from "../web/routes";
 import { Elysia } from "elysia";
 import type Redis from "ioredis";
 import { z } from "zod";
@@ -16,9 +19,28 @@ import {
 } from "../../packages/core/origin";
 import { mcpOAuth } from "./chatgpt";
 import { mailboxes } from "./mailboxes";
+import {
+	finishMailbox,
+	mailboxResult,
+	mailboxSession,
+	receiveMailbox,
+} from "./mailbox-oauth";
+import { connectionNotices } from "./connection-notice";
 import { adminRoutes } from "./admin";
 import { decisions } from "./decisions";
 import type { MailBackend, Sender } from "./context";
+const protectedHeaders = {
+	...webHeaders,
+	"Cache-Control": "private, no-store",
+};
+const noContent = (status: number) =>
+	new Response(null, { status, headers: protectedHeaders });
+type Access = "session" | "admin" | "super";
+const frontendChecks = new Map<string, Access>([
+	["/internal/frontend/session", "session"],
+	["/internal/frontend/admin", "admin"],
+	["/internal/frontend/super", "super"],
+]);
 export function app(
 	repo: Repository,
 	redis: Redis,
@@ -32,14 +54,80 @@ export function app(
 	const sessions = new Map<string, ReturnType<typeof session>>();
 	const shared = { active: 0 };
 	const common = controle(redis, key, "global");
-	const panel = panelAuth(repo, redis, common);
+	const platform = platformService(repo.platform);
+	const fallback = connectionNotices(send, common);
+	const notify: typeof fallback = async (...args) =>
+		(await platform.smtpReady()) ? "enfileirado" : fallback(...args);
+	const panel = panelAuth(repo, redis, common, undefined, platform);
+	// Shared by the integrated server and Nginx auth_request. A successful
+	// check grants only this resource, never access to a subsequent API call.
+	async function checkFrontend(req: Request, access: Access) {
+		const cookie = panelCookie(req);
+		const owner = cookie && (await panel.identify(cookie));
+		if (!owner) return 401;
+		const { role } = panel.identity(owner);
+		if (
+			role === "super" ||
+			access === "session" ||
+			(access === "admin" && role === "admin")
+		)
+			return 204;
+		return 403;
+	}
+	async function serveWeb(
+		req: Request,
+		url: URL,
+		resource: NonNullable<ReturnType<typeof webResource>>,
+	) {
+		if (resource.access !== "public") {
+			const status = await checkFrontend(req, resource.access);
+			if (status === 401 && resource.login) {
+				// Only the fixed login target may select the post-login path.
+				const target = new URL(resource.login, url);
+				for (const field of ["mcp", "lang"]) {
+					const value = url.searchParams.get(field);
+					if (value) target.searchParams.set(field, value);
+				}
+				return new Response(null, {
+					status: 302,
+					headers: {
+						...protectedHeaders,
+						Location: target.pathname + target.search,
+					},
+				});
+			}
+			if (status !== 204) return noContent(status);
+		}
+		const file = Bun.file("apps/web/dist" + resource.file);
+		if (!(await file.exists())) return noContent(404);
+		if (resource.file === "/mailbridge-plugin.zip") {
+			const download = await pluginDownload("apps/web/dist");
+			for (const [key, value] of Object.entries(webHeaders))
+				download.headers.set(key, value);
+			return download;
+		}
+		return new Response(file, {
+			headers:
+				resource.access === "public"
+					? { ...webHeaders, "Cache-Control": "no-cache" }
+					: protectedHeaders,
+		});
+	}
 	function session(tenant: string) {
 		const uso = controle(redis, key, tenant, process.env, Date.now, shared);
 		const ctx = { tenant, repo, uso };
-		const { credencial, query, monitor, add } = mailboxes(ctx, backend);
-		const decide = decisions(ctx, credencial, send);
-		const admin = adminRoutes(ctx, oauth, { query, add, decide });
-		return { admin, monitor, query, uso, add };
+		const { credencial, query, monitor, add } = mailboxes(ctx, backend, notify);
+		const decide = decisions(ctx, credencial, send, query);
+		const admin = adminRoutes(ctx, { query, add, decide });
+		return {
+			admin,
+			monitor,
+			query,
+			uso,
+			add,
+			credencial,
+			manager: manager(ctx, redis, oauth, add),
+		};
 	}
 	function get(id: string) {
 		if (!sessions.has(id)) sessions.set(id, session(id));
@@ -50,6 +138,7 @@ export function app(
 		if (busy) return;
 		busy = true;
 		try {
+			await platform.tick();
 			for (const t of await repo.owners()) await get(t.id).monitor();
 		} finally {
 			busy = false;
@@ -69,27 +158,24 @@ export function app(
 					req.method === "POST" &&
 					!origin;
 				if (url.pathname === "/healthz") return new Response("ok");
+				if (url.pathname.startsWith("/internal/frontend/")) {
+					const access = frontendChecks.get(url.pathname);
+					if (!standalone || !access) return noContent(404);
+					if (req.method !== "GET" || origin !== null) return noContent(403);
+					return noContent(await checkFrontend(req, access));
+				}
+				if (url.pathname.startsWith("/api/auth/"))
+					return await panel.authRoute(req);
 				if (!internal && !acceptsOrigin(url, origin)) return json({}, 403);
-				const doc = docsPath(url.pathname);
-				if (
-					!standalone &&
-					["GET", "HEAD"].includes(req.method) &&
-					(doc ||
-						url.pathname === "/" ||
-						/^\/assets\/[\w.-]+\.(js|css)$/.test(url.pathname))
-				) {
-					if (doc === "/mailbridge-plugin.zip")
-						return pluginDownload("apps/web/dist");
-					const file = Bun.file(
-						"apps/web/dist" +
-							(doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),
-					);
-					return new Response(file, {
-						headers: {
-							"Content-Security-Policy":
-								"default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
-						},
-					});
+				if (url.pathname === "/api/platform/plans" && req.method === "GET")
+					return await platform.plans();
+				if (url.pathname === "/api/platform/confirm")
+					return await platform.confirm(req);
+				if (!standalone && ["GET", "HEAD"].includes(req.method)) {
+					const resource = webResource(url.pathname);
+					if (resource) return serveWeb(req, url, resource);
+					if (/^\/(app|assets|private|admin|super)\//.test(url.pathname))
+						return noContent(404);
 				}
 				try {
 					if (
@@ -104,22 +190,19 @@ export function app(
 							await common.consumir("oauth", "chatgpt", 300);
 						return await chat.route(req, url, issuer);
 					}
-					if (url.pathname === "/oauth/callback" && req.method === "GET") {
-						try {
-							const { tenant, account, access_token } = await oauth.concluir(
-								url.searchParams,
-							);
-							await get(tenant).add(account, access_token);
-							return new Response(
-								"Conta conectada. Volte ao painel e clique em Atualizar.",
-							);
-						} catch {
-							return new Response(
-								"Falha no OAuth. Confira a conta e o acesso IMAP.",
-								{ status: 400 },
-							);
-						}
-					}
+					if (url.pathname === "/oauth/callback" && req.method === "GET")
+						return receiveMailbox(
+							oauth,
+							url.searchParams,
+							req.headers.get("accept-language") ?? undefined,
+						);
+					if (
+						url.pathname === "/api/oauth/mailbox-return" &&
+						req.method === "GET"
+					)
+						return mailboxResult(
+							req.headers.get("accept-language") ?? undefined,
+						);
 					const auth = req.headers.get("authorization") ?? "";
 					const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
 					const negar = async () => {
@@ -140,11 +223,17 @@ export function app(
 							return denied;
 						}
 						const { agent, tenant } = identity;
-						const { uso, query } = get(tenant);
+						const {
+							uso,
+							query,
+							credencial,
+							manager: registration,
+						} = get(tenant);
 						const { permissions, execute } = toolsFor(
 							agent,
 							{ repo, tenant, uso },
 							query,
+							{ credencial, send, manager: registration },
 						);
 						const body = internal ? await req.json() : null;
 						if (internal && body?.name !== undefined)
@@ -155,24 +244,29 @@ export function app(
 							"http",
 							agent.id,
 							uso.resumo().limites.agente + 30,
+							agent.ownerId ?? tenant,
 						);
 						await common.consumir("mcp", "global", 600);
-						if (req.method !== "POST")
-							return new Response(null, {
-								status: 405,
-								headers: { Allow: "POST" },
-							});
 						if (internal) return json(permissions);
 						const { mcp } = await import("../mcp");
 						return await mcp(req, permissions, execute);
 					}
+					const preferred = req.headers.get("X-MailBridge-Language");
+					const language =
+						preferred === "en" || preferred === "es-ES" ? preferred : "pt-BR";
 					const path = url.pathname.replace(/^\/api\//, "/");
 					const browser =
 						req.method === "POST" &&
 						req.headers.get("x-mailbridge") === "panel" &&
 						url.pathname.startsWith("/api/");
 					if (path === "/login" && req.method === "POST")
-						return await panel.login(await req.json(), browser);
+						return await panel.login(await req.json(), browser, req);
+					if (browser && path === "/cadastro")
+						return await panel.register(
+							await req.json(),
+							server?.requestIP(req)?.address ?? "local",
+							language,
+						);
 					if (browser && path === "/token") {
 						await common.consumir(
 							"token",
@@ -181,20 +275,69 @@ export function app(
 						);
 						return await panel.exchange(bearer);
 					}
+					if (browser && path === "/sessao") return await panel.restore(req);
 					const credential = browser ? panelCookie(req) : bearer;
 					const owner = credential
 						? await panel.identify(credential)
 						: undefined;
+					if (browser && path === "/oauth/finish")
+						return await finishMailbox(
+							req,
+							oauth,
+							panel,
+							get,
+							credential,
+							owner,
+						);
 					if (browser && !owner) return withCookie(json({}, 401));
 					if (!owner) return await negar();
-					if (browser && path === "/sessao") return json(panel.identity(owner));
+					const actor = owner.user?.id ?? owner.id;
 					const ctx = get(owner.id);
-					await ctx.uso.consumir("admin", "painel", 120);
+					await ctx.uso.consumir("admin", "painel", 120, actor);
+					if (path === "/oauth") {
+						if (!browser) return json({}, 403);
+						const { provider, email } = z
+							.strictObject({
+								provider: z.enum(["google", "microsoft"]),
+								email: z.email().max(254),
+							})
+							.parse(await req.json());
+						return json({
+							url: oauth.iniciar(
+								provider,
+								email,
+								mailboxSession(owner, credential!),
+								undefined,
+								language,
+							),
+						});
+					}
+					if (browser && path.startsWith("/platform/"))
+						return await platform.route(path, await req.json(), {
+							tenant: owner.id,
+							user: owner.user?.id,
+							super: panel.identity(owner).role === "super",
+						});
+					if (browser && path.startsWith("/gerenciador/"))
+						return await ctx.manager.route(
+							path,
+							await req.json(),
+							actor,
+							language,
+							mailboxSession(owner, credential!),
+						);
+
 					if (req.method !== "POST") return json({}, 405);
 					if (browser && path === "/oauth/preview")
 						return await chat.consent(await req.json(), owner.id, issuer, true);
 					if (browser && path === "/oauth/consent")
-						return await chat.consent(await req.json(), owner.id, issuer);
+						return await chat.consent(
+							await req.json(),
+							owner.id,
+							issuer,
+							false,
+							actor,
+						);
 					if (
 						path.startsWith("/usuarios") ||
 						path === "/senha" ||
@@ -205,6 +348,7 @@ export function app(
 							path,
 							await req.json(),
 							credential!,
+							language,
 						);
 						return browser &&
 							response.ok &&
@@ -212,7 +356,13 @@ export function app(
 							? withCookie(response)
 							: response;
 					}
-					return await ctx.admin(path, await req.json(), owner.name);
+					return await ctx.admin(
+						path,
+						await req.json(),
+						owner.name,
+						actor,
+						language,
+					);
 				} catch (e) {
 					if (e instanceof Limite)
 						return Response.json(
@@ -232,5 +382,5 @@ export function app(
 			},
 			{ parse: "none" },
 		);
-	return { api, monitor };
+	return { api, monitor, deliver: () => platform.deliver() };
 }

@@ -9,9 +9,20 @@ export async function pluginDownload(root: string) {
 	});
 }
 export function docsPath(path: string) {
-	if (path === "/mailbridge-plugin.zip") return path;
-	if (/^\/docs(?:\/(?:mcp|api))?\/?$/.test(path))
+	if (
+		[
+			"/mailbridge-plugin.zip",
+			"/mailbridge.png",
+			"/plugin-version.txt",
+		].includes(path)
+	)
+		return path;
+	if (/^\/docs(?:\/(?:en|es))?(?:\/(?:mcp|api))?\/?$/.test(path))
 		return path.replace(/\/$/, "") + "/index.html";
-	if (["/llms.txt", "/docs/tools.json", "/docs/ui.js"].includes(path))
+	if (
+		["/llms.txt", "/docs/tools.json", "/docs/ui.js", "/docs/guide.js"].includes(
+			path,
+		)
+	)
 		return path;
 }

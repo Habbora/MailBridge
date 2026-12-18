@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { useState } from "react";
 import { ServerFields } from "./AccountForm";
 import { Button } from "./components/ui/button";
@@ -10,8 +11,10 @@ export function Templates({ controls }: { controls: Controls }) {
 		<div className="space-y-4">
 			<p>
 				{controls.d?.modelos.length
-					? "Editar ou excluir um modelo não altera as contas já conectadas."
-					: "Nenhum provedor cadastrado. Crie um modelo para reutilizar os servidores em outras contas."}
+					? t("Editar ou excluir um modelo não altera as contas já conectadas.")
+					: t(
+							"Nenhum provedor cadastrado. Crie um modelo para reutilizar os servidores em outras contas.",
+						)}
 			</p>
 			{controls.d?.modelos.map((m) => (
 				<div key={m.id} className="row">
@@ -22,17 +25,17 @@ export function Templates({ controls }: { controls: Controls }) {
 						</p>
 					</div>
 					<Button variant="outline" disabled={busy} onClick={() => set(m)}>
-						Editar
+						{t("Editar")}
 					</Button>
 					<Button
 						variant="destructive"
 						disabled={busy}
 						onClick={() => {
-							if (confirm("Remover o modelo " + m.nome + "?"))
+							if (confirm(t("Remover o modelo {name}?", { name: m.nome })))
 								run("modelo/remover", { id: m.id }, () => set(undefined));
 						}}
 					>
-						Excluir
+						{t("Excluir")}
 					</Button>
 				</div>
 			))}
@@ -51,9 +54,9 @@ export function Templates({ controls }: { controls: Controls }) {
 					);
 				}}
 			>
-				<h2>{editing ? "Editar provedor" : "Novo provedor"}</h2>
+				<h2>{editing ? t("Editar provedor") : t("Novo provedor")}</h2>
 				<label>
-					Nome do provedor
+					{t("Nome do provedor")}
 					<input
 						required
 						name="nome"
@@ -64,7 +67,7 @@ export function Templates({ controls }: { controls: Controls }) {
 				<ServerFields settings={editing} />
 				<div className="flex gap-2">
 					<Button disabled={busy}>
-						{editing ? "Salvar modelo" : "Adicionar provedor"}
+						{editing ? t("Salvar modelo") : t("Adicionar provedor")}
 					</Button>
 					{editing && (
 						<Button
@@ -72,7 +75,7 @@ export function Templates({ controls }: { controls: Controls }) {
 							variant="outline"
 							onClick={() => set(undefined)}
 						>
-							Cancelar
+							{t("Cancelar")}
 						</Button>
 					)}
 				</div>

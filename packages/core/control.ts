@@ -49,19 +49,39 @@ export function controle(
 		pendentes = new Map(),
 		ativos = new Map();
 	let bytes = 0,
-		total = 0,
 		proximaLimpeza = 0;
-	const stats = { acertos: 0, agrupadas: 0, bloqueios: 0, consultas: 0 };
+	// Limits still guard shared resources. Only the caller's activity is visible.
+	const emptyStats = () => ({
+		acertos: 0,
+		agrupadas: 0,
+		bloqueios: 0,
+		consultas: 0,
+		ativas: 0,
+	});
+	const byOwner = new Map<string, ReturnType<typeof emptyStats>>();
+	function activity(ownerId: string) {
+		let stats = byOwner.get(ownerId);
+		if (!stats) {
+			stats = emptyStats();
+			byOwner.set(ownerId, stats);
+		}
+		return stats;
+	}
 	function limpar(t) {
 		if (t < proximaLimpeza) return;
 		proximaLimpeza = t + 1000;
 		for (const [k, v] of cache) if (v.ate <= t) remover(k);
 	}
-	function bloquear(s) {
-		stats.bloqueios++;
+	function bloquear(s, ownerId: string) {
+		activity(ownerId).bloqueios++;
 		throw new Limite(s);
 	}
-	async function consumir(tipo: string, id: string, max = limites[tipo]) {
+	async function consumir(
+		tipo: string,
+		id: string,
+		max = limites[tipo],
+		ownerId = tenant,
+	) {
 		const wait = Number(
 			await redis.eval(
 				slide,
@@ -72,7 +92,7 @@ export function controle(
 				randomUUID(),
 			),
 		);
-		if (wait > 0) bloquear(wait);
+		if (wait > 0) bloquear(wait, ownerId);
 	}
 	function remover(k) {
 		bytes -= cache.get(k).size;
@@ -83,7 +103,15 @@ export function controle(
 		for (const [k, v] of cache) if (v.id === id) remover(k);
 		for (const [k, v] of pendentes) if (v.id === id) pendentes.delete(k);
 	}
-	async function consultar(id, op, args, executar, usarCache = true) {
+	async function consultar(
+		id,
+		op,
+		args,
+		executar,
+		usarCache = true,
+		ownerId = tenant,
+	) {
+		const stats = activity(ownerId);
 		const t = agora();
 		limpar(t);
 		const reutilizar =
@@ -91,7 +119,7 @@ export function controle(
 		const k =
 			reutilizar &&
 			createHash("sha256")
-				.update(JSON.stringify([id, op, args]))
+				.update(JSON.stringify([ownerId, id, op, args]))
 				.digest("hex");
 		const entrada = cache.get(k);
 		if (entrada?.ate > t) {
@@ -109,15 +137,15 @@ export function controle(
 			return pendentes.get(k).promise;
 		}
 		const n = ativos.get(id) ?? 0;
-		if (shared.active >= limites.simultaneas || n >= 2) bloquear(1);
+		if (shared.active >= limites.simultaneas || n >= 2) bloquear(1, ownerId);
 
 		ativos.set(id, n + 1);
 		shared.active++;
-		total++;
+		stats.ativas++;
 		const tarefa = {
 			id,
 			promise: Promise.resolve().then(async () => {
-				if (id) await consumir("conta", id);
+				if (id) await consumir("conta", id, limites.conta, ownerId);
 				stats.consultas++;
 				return executar();
 			}),
@@ -137,7 +165,12 @@ export function controle(
 					if (pendentes.get(k) !== tarefa) return dados;
 					while (cache.size >= 256 || bytes + size > 8388608)
 						remover(cache.keys().next().value);
-					cache.set(k, { id, size, ate: agora() + limites.ttl * 1000 });
+					cache.set(k, {
+						id,
+						ownerId,
+						size,
+						ate: agora() + limites.ttl * 1000,
+					});
 					bytes += size;
 				}
 			}
@@ -145,15 +178,27 @@ export function controle(
 		} finally {
 			if (pendentes.get(k) === tarefa) pendentes.delete(k);
 			shared.active--;
-			total--;
+			stats.ativas--;
 			const restantes = ativos.get(id) - 1;
 			if (restantes) ativos.set(id, restantes);
 			else ativos.delete(id);
 		}
 	}
-	function resumo() {
+	function resumo(ownerId = tenant) {
 		limpar(agora());
-		return { ...stats, limites, entradas: cache.size, bytes, ativas: total };
+		let entradas = 0,
+			ownBytes = 0;
+		for (const item of cache.values()) {
+			if (item.ownerId !== ownerId) continue;
+			entradas++;
+			ownBytes += item.size;
+		}
+		return {
+			...(byOwner.get(ownerId) ?? emptyStats()),
+			limites,
+			entradas,
+			bytes: ownBytes,
+		};
 	}
 	return { consumir, consultar, invalidar, resumo };
 }

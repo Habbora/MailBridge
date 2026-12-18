@@ -5,6 +5,7 @@ import { repository } from "../packages/db";
 import { app } from "../apps/api/service";
 import { token } from "../packages/core/crypto";
 import type { MailBackend } from "../apps/api/context";
+import type { Draft } from "../packages/core/models";
 export async function fixture(backend?: MailBackend, standalone = false) {
 	const pg = new PGlite();
 	const key = token();
@@ -14,7 +15,8 @@ export async function fixture(backend?: MailBackend, standalone = false) {
 		other = token();
 	await repo.create("Principal", admin);
 	await repo.create("Outro", other);
-	const enviados: any[] = [];
+	const enviados: Draft[] = [];
+	const avisosConexao: Draft[] = [];
 	const redis = new Redis();
 	await redis.flushall();
 	const { api, monitor } = app(
@@ -31,7 +33,8 @@ export async function fixture(backend?: MailBackend, standalone = false) {
 						}
 					: { total: 3, uidValidity: "1", uidNext: 4 }),
 		async (_c, d) => {
-			enviados.push(d);
+			if (d.agente === "MailBridge") avisosConexao.push(d);
+			else enviados.push(d);
 		},
 		standalone,
 	);
@@ -44,6 +47,7 @@ export async function fixture(backend?: MailBackend, standalone = false) {
 		admin,
 		other,
 		enviados,
+		avisosConexao,
 		url,
 		monitor,
 		async stop() {

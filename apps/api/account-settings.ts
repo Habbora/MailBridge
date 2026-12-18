@@ -20,9 +20,16 @@ const legacySeeds: ProviderTemplate[] = [
 	{ id: "uol", nome: "UOL", host: "imap.uol.com.br", smtp: "", porta: 587 },
 	{ id: "gmail", nome: "Gmail", host: "imap.gmail.com", smtp: "", porta: 587 },
 ];
-export function savedTemplates(state: Pick<State, "modelos">) {
+// Unattributed legacy presets remain available to the original workspace
+// administrator. A new member never inherits the administrator's servers.
+export function savedTemplates(
+	state: Pick<State, "modelos">,
+	ownerId?: string,
+	tenant?: string,
+) {
 	return (state.modelos ?? []).filter(
 		(item) =>
+			(item.ownerId ?? tenant) === ownerId &&
 			!legacySeeds.some(
 				(seed) =>
 					seed.id === item.id &&
@@ -33,42 +40,63 @@ export function savedTemplates(state: Pick<State, "modelos">) {
 			),
 	);
 }
-const model = conta.pick({ host: true, smtp: true, porta: true }).extend({
-	nome: z.string().trim().min(1).max(80),
-	smtp: conta.shape.smtp.default(""),
-});
-export function saveTemplate(state: State, body: unknown, remove: boolean) {
+export const templateSchema = conta
+	.pick({ host: true, smtp: true, porta: true })
+	.extend({
+		nome: z
+			.string()
+			.trim()
+			.min(1)
+			.max(80)
+			.regex(/^[^\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+$/),
+		smtp: conta.shape.smtp.default(""),
+	});
+export function saveTemplate(
+	state: State,
+	body: unknown,
+	remove: boolean,
+	ownerId?: string,
+	tenant?: string,
+) {
 	const { id } = z.object({ id: z.string().min(1).optional() }).parse(body);
-	const list = savedTemplates(state);
+	const others = (state.modelos ?? []).filter(
+		(item) => (item.ownerId ?? tenant) !== ownerId,
+	);
+	const list = savedTemplates(state, ownerId, tenant);
 	const index = list.findIndex((t) => t.id === id);
 	if (id && index < 0) throw Error();
+	let saved: ProviderTemplate | undefined;
 	if (remove) {
 		if (!id) throw Error();
 		list.splice(index, 1);
 	} else {
-		const data = model.parse(body);
+		const data = templateSchema.parse(body);
 		if (
 			list.some(
 				(t) => t.id !== id && t.nome.toLowerCase() === data.nome.toLowerCase(),
 			)
 		)
 			throw Error();
-		if (id)
-			list[index] = {
-				id: legacySeeds.some((seed) => seed.id === id)
-					? crypto.randomUUID()
-					: id,
-				...data,
-			};
+		saved = {
+			id:
+				id && !legacySeeds.some((seed) => seed.id === id)
+					? id
+					: crypto.randomUUID(),
+			...(ownerId ? { ownerId } : {}),
+			...data,
+		};
+		if (id) list[index] = saved;
 		else {
 			if (list.length >= 100) throw Error();
-			list.push({ id: crypto.randomUUID(), ...data });
+			list.push(saved);
 		}
 	}
-	state.modelos = list;
+	state.modelos = [...others, ...list];
+	return saved;
 }
 function settings(c: Mailbox) {
 	return JSON.stringify([
+		c.ownerId,
 		c.email,
 		c.host,
 		c.smtp,
@@ -81,17 +109,32 @@ export async function editAccount(
 	{ repo, tenant, uso }: TenantContext,
 	query: ReturnType<typeof mailboxes>["query"],
 	body: unknown,
+	ownerId: string,
 ) {
 	const { id, senha, ...fields } = conta
 		.extend({ id: z.uuid(), senha: z.string().max(2048).optional() })
 		.parse(body);
-	const old = (await repo.read(tenant)).contas.find((c) => c.id === id);
+	const previous = await repo.read(tenant);
+	const old = previous.contas.find(
+		(c) => c.id === id && (c.ownerId ?? tenant) === ownerId,
+	);
 	if (!old || old.provider)
 		return json({ erro: "Conta indisponível ou gerenciada por OAuth." }, 400);
 	const changed =
 		fields.host !== old.host ||
 		fields.email !== old.email ||
-		(!!fields.smtp && fields.smtp !== old.smtp);
+		(!!fields.smtp &&
+			(fields.smtp !== old.smtp || fields.porta !== (old.porta ?? 587)));
+	const isLinked = (state: State) =>
+		changed && state.agentes.some((a) => a.contas.includes(id));
+	const blocked = () =>
+		json(
+			{
+				erro: "Revogue o acesso dos agentes a esta caixa antes de alterar o endereço ou os servidores. Depois da troca, autorize a nova conexão.",
+			},
+			409,
+		);
+	if (isLinked(previous)) return blocked();
 	if (changed && !senha)
 		return json(
 			{ erro: "Informe a senha para alterar o e-mail ou os servidores." },
@@ -99,12 +142,15 @@ export async function editAccount(
 		);
 	const candidate = {
 		id,
+		ownerId,
 		...conta.parse({ ...fields, senha: senha || old.senha }),
 	};
 	const status = await query(candidate, "status", []);
 	const saved = await repo.change(tenant, (state) => {
 		const current = state.contas.find((c) => c.id === id);
 		if (!current || settings(current) !== settings(old)) throw Error();
+		// OAuth consent or another panel may have linked an agent during IMAP verification.
+		if (isLinked(state)) return "linked";
 		if (
 			state.contas.some(
 				(c) =>
@@ -126,6 +172,7 @@ export async function editAccount(
 		});
 		return true;
 	});
+	if (saved === "linked") return blocked();
 	if (!saved)
 		return json(
 			{

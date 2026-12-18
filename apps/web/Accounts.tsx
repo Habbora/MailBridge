@@ -1,3 +1,6 @@
+import { t, locale } from "./i18n";
+import { api } from "./lib/api";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "./components/ui/button";
 import type { DashboardState } from "../../packages/core/models";
 import type { Controls } from "./useDashboard";
@@ -34,22 +37,27 @@ export function Accounts({
 		<div className="grid xl:grid-cols-[1fr_340px] gap-5 items-start">
 			<section className="card">
 				<div className="flex justify-between flex-wrap gap-2 mb-4">
-					<h2>Caixas de entrada</h2>
-					<Button
-						variant="outline"
-						onClick={() => {
-							controls.notify("");
-							show(true);
-						}}
-					>
-						Provedores
-					</Button>
+					<h2>{t("Caixas de entrada")}</h2>
+					<div className="flex gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2">
+						<Button
+							variant="outline"
+							onClick={() => {
+								controls.notify("");
+								show(true);
+							}}
+						>
+							{t("Provedores")}
+						</Button>
+						<Button asChild className="xl:hidden">
+							<a href="#conectar-conta">{t("Nova caixa")}</a>
+						</Button>
+					</div>
 				</div>
-				<small>Monitoramento a cada 5 min</small>
+				<small>{t("Monitoramento a cada 5 min")}</small>
 				<div className="mb-3">
 					{templates && (
 						<Dialog
-							title="Modelos de provedor"
+							title={t("Modelos de provedor")}
 							close={close}
 							controls={controls}
 						>
@@ -57,7 +65,7 @@ export function Accounts({
 						</Dialog>
 					)}
 					{editing && (
-						<Dialog title="Editar conta" close={close} controls={controls}>
+						<Dialog title={t("Editar conta")} close={close} controls={controls}>
 							<AccountForm
 								account={editing}
 								controls={controls}
@@ -67,47 +75,55 @@ export function Accounts({
 					)}
 				</div>
 				<label className="relative mb-4">
-					<Search size={16} className="absolute left-3 top-3 text-slate-400" />
+					<Search
+						size={16}
+						className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+					/>
 					<input
-						aria-label="Buscar contas"
-						placeholder="Buscar e-mail ou servidor"
+						aria-label={t("Buscar contas")}
+						type="search"
+						autoCapitalize="none"
+						autoCorrect="off"
+						placeholder={t("Buscar e-mail ou servidor")}
 						className="pl-9!"
 						value={search}
 						onChange={(e) => setSearch(e.target.value)}
 					/>
 				</label>
 				{!filtered.length && (
-					<div className="text-center py-16 text-slate-500">
+					<div className="text-center py-6 sm:py-16 text-slate-500">
 						<Inbox className="mx-auto mb-3 text-teal-700" size={32} />
 						{search
-							? "Nenhuma conta encontrada."
-							: "Conecte a primeira caixa de e-mail."}
+							? t("Nenhuma conta encontrada.")
+							: t("Conecte a primeira caixa de e-mail.")}
 					</div>
 				)}
 				{filtered.map((c) => (
-					<article key={c.id} className="row">
-						<div className="flex-1 min-w-44">
+					<article key={c.id} className="row max-sm:gap-2">
+						<div className="max-sm:w-full sm:flex-1 sm:min-w-44">
 							<b>{c.email}</b>
 							<p className="text-slate-500 my-1">
-								{c.host} · {c.provider || "Senha"} ·{" "}
+								{c.host} · {c.provider || t("Senha")} ·{" "}
 								{c.smtp
 									? "SMTP " + c.smtp + ":" + (c.porta ?? 587)
-									: "Sem SMTP"}
+									: t("Sem SMTP")}
 							</p>
 							<small>
-								{c.monitor ? date(c.monitor.quando) : "Aguardando monitor"}
+								{c.monitor ? date(c.monitor.quando) : t("Aguardando monitor")}
 							</small>
 						</div>
 						<span
 							className={c.monitor?.ok ? "text-teal-700" : "text-amber-700"}
 						>
 							{c.monitor?.ok
-								? c.monitor.total +
-									" mensagens" +
-									(c.monitor.novos ? " • Novos IDs" : "")
-								: "Verificar"}
+								? (c.monitor.total === 1
+										? t("1 mensagem")
+										: t("{count} mensagens", {
+												count: c.monitor.total.toLocaleString(locale),
+											})) + (c.monitor.novos ? " • " + t("Novos IDs") : "")
+								: t("Verificar")}
 						</span>
-						<div>
+						<div className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:gap-2">
 							<Button
 								variant="outline"
 								disabled={busy}
@@ -116,27 +132,69 @@ export function Accounts({
 									edit(c);
 								}}
 							>
-								{c.provider ? "Reautorizar" : "Editar"}
+								{c.provider ? t("Reautorizar") : t("Editar")}
 							</Button>
 							<Button
 								variant="outline"
 								disabled={busy}
 								onClick={() => run("teste", { id: c.id })}
 							>
-								Testar
+								{t("Testar")}
 							</Button>
 							<Button
 								variant="destructive"
+								className="max-sm:col-span-2"
 								disabled={busy}
 								onClick={() => remove(c)}
 							>
-								Desconectar
+								{t("Desconectar")}
 							</Button>
 						</div>
+						<Recovery conta={c.id} />
 					</article>
 				))}
 			</section>
 			<Connect controls={controls} providers={data.oauth} />
 		</div>
+	);
+}
+function Recovery({ conta }: { conta: string }) {
+	const [open, setOpen] = useState(false);
+	const folders = useQuery<{ pastas: { pasta: string }[] }>({
+		queryKey: ["recuperacao", conta],
+		queryFn: () => api("pastas", { conta }),
+		enabled: open,
+		retry: false,
+	});
+	const paths =
+		folders.data?.pastas.filter((f) => /MBVault-/i.test(f.pasta)) ?? [];
+	return (
+		<details className="w-full" onToggle={(e) => setOpen(e.currentTarget.open)}>
+			<summary className="text-teal-800 cursor-pointer text-xs">
+				{t("Recuperar mensagens da lixeira virtual")}
+			</summary>
+			<div className="pt-3 space-y-2 text-xs">
+				{folders.isLoading ? (
+					t("Consultando pastas…")
+				) : folders.isError ? (
+					t("Não foi possível consultar as pastas.")
+				) : paths.length ? (
+					<>
+						<p>
+							{t(
+								"No webmail, abra a pasta abaixo e mova as mensagens de volta para a caixa de entrada. As pastas são preservadas após a revogação.",
+							)}
+						</p>
+						{paths.map((f) => (
+							<code key={f.pasta} className="block break-all">
+								{f.pasta}
+							</code>
+						))}
+					</>
+				) : (
+					t("Nenhuma lixeira virtual encontrada.")
+				)}
+			</div>
+		</details>
 	);
 }

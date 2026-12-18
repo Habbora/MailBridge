@@ -9,11 +9,14 @@ COPY packages/db/package.json packages/db/
 FROM base AS frontend
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
-COPY packages/core/tools.ts packages/core/
+COPY mailbridge mailbridge
+COPY packages/core/tools.ts packages/core/mcp-english.ts packages/core/
+COPY packages/db/platform-types.ts packages/db/
 RUN bun --bun run build
 FROM base
 RUN bun install --production --frozen-lockfile --ignore-scripts
 COPY apps/api apps/api
+COPY apps/web/docs-path.ts apps/web/routes.ts apps/web/
 COPY apps/mcp apps/mcp
 COPY packages packages
 COPY --from=frontend /app/apps/web/dist apps/web/dist

@@ -1,7 +1,8 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, TransactionRollbackError } from "drizzle-orm";
 import { pgTable, text, uuid, boolean } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { tenants } from "./index";
+import { hash, token } from "../core/crypto";
 const users = pgTable("panel_users", {
 	id: uuid().primaryKey(),
 	tenant: uuid().notNull(),
@@ -17,7 +18,27 @@ const visible = {
 	role: users.role,
 	active: users.active,
 };
-export function panelUsers(db: PostgresJsDatabase, spaces: typeof tenants) {
+function newUser(
+	tenant: string,
+	email: string,
+	password: string,
+	role: string,
+) {
+	return {
+		tenant,
+		email,
+		password,
+		role,
+		id: crypto.randomUUID(),
+		revision: crypto.randomUUID(),
+		active: true,
+	};
+}
+export function panelUsers(
+	db: PostgresJsDatabase,
+	spaces: typeof tenants,
+	keyCheck: string,
+) {
 	return {
 		async find(where: ReturnType<typeof eq>) {
 			const [row] = await db
@@ -52,15 +73,31 @@ export function panelUsers(db: PostgresJsDatabase, spaces: typeof tenants) {
 			password: string,
 			role: string,
 		) {
-			await db.insert(users).values({
-				tenant,
-				email,
-				password,
-				role,
-				id: crypto.randomUUID(),
-				revision: crypto.randomUUID(),
-				active: true,
-			});
+			await db.insert(users).values(newUser(tenant, email, password, role));
+		},
+		async register(email: string, password: string) {
+			const tenant = crypto.randomUUID();
+			try {
+				return await db.transaction(async (tx) => {
+					await tx.insert(spaces).values({
+						id: tenant,
+						name: email,
+						admin: hash(token()),
+						keyCheck,
+					});
+					const [user] = await tx
+						.insert(users)
+						.values(newUser(tenant, email, password, "operator"))
+						.onConflictDoNothing({ target: users.email })
+						.returning({ ...visible, revision: users.revision });
+					// Roll back the space too if a concurrent request claimed this email.
+					if (!user) tx.rollback();
+					return user;
+				});
+			} catch (error) {
+				if (error instanceof TransactionRollbackError) return;
+				throw error;
+			}
 		},
 		async update(
 			tenant: string,

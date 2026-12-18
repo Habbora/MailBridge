@@ -1,9 +1,9 @@
-import { docsPath, pluginDownload } from "./docs-path";
+// Local preview. The production split image uses Nginx (see nginx.conf).
+import { webHeaders, webResource } from "./routes";
+import { pluginDownload } from "./docs-path";
 // Compatibility routes for clients using pre-split URLs.
 const legacy = new Set([
 	"/estado",
-	"/oauth",
-	"/oauth/callback",
 	"/conta",
 	"/teste",
 	"/agente",
@@ -21,6 +21,15 @@ Bun.serve({
 		const url = new URL(req.url);
 		if (url.pathname === "/healthz") return new Response("ok");
 		if (url.host !== origin.host) return new Response(null, { status: 403 });
+		if (url.pathname === "/oauth/callback" && req.method === "GET") {
+			return fetch(new URL("/oauth/callback" + url.search, backend), {
+				headers: {
+					host: origin.host,
+					"accept-language": req.headers.get("accept-language") ?? "",
+				},
+				redirect: "manual",
+			});
+		}
 		if (
 			legacy.has(url.pathname) ||
 			url.pathname.startsWith("/.well-known/oauth-")
@@ -38,29 +47,56 @@ Bun.serve({
 				body: req.body,
 			});
 		}
-		const doc = docsPath(url.pathname);
-		if (
-			!["GET", "HEAD"].includes(req.method) ||
-			!(
-				doc ||
-				url.pathname === "/" ||
-				/^\/assets\/[\w.-]+\.(css|js)$/.test(url.pathname)
-			)
-		)
-			return new Response(null, { status: 404 });
-		if (doc === "/mailbridge-plugin.zip") return pluginDownload("dist");
-		const file = Bun.file(
-			"dist" + (doc ?? (url.pathname === "/" ? "/index.html" : url.pathname)),
-		);
-		if (!(await file.exists())) return new Response(null, { status: 404 });
+		const resource = webResource(url.pathname);
+		const deny = (status: number) =>
+			new Response(null, {
+				status,
+				headers: { ...webHeaders, "Cache-Control": "private, no-store" },
+			});
+		if (!resource || !["GET", "HEAD"].includes(req.method)) return deny(404);
+		if (resource.access !== "public") {
+			let status: number;
+			try {
+				status = (
+					await fetch(
+						new URL("/internal/frontend/" + resource.access, backend),
+						{
+							headers: { cookie: req.headers.get("cookie") ?? "" },
+							redirect: "manual",
+							signal: AbortSignal.timeout(5000),
+						},
+					)
+				).status;
+			} catch {
+				return deny(503);
+			}
+			if (status === 401 && resource.login) {
+				const target = new URL(resource.login, url);
+				for (const key of ["mcp", "lang"]) {
+					const value = url.searchParams.get(key);
+					if (value) target.searchParams.set(key, value);
+				}
+				return new Response(null, {
+					status: 302,
+					headers: {
+						...webHeaders,
+						"Cache-Control": "no-store",
+						Location: target.pathname + target.search,
+					},
+				});
+			}
+			if (status !== 204)
+				return deny([401, 403].includes(status) ? status : 503);
+		}
+		if (resource.file === "/mailbridge-plugin.zip")
+			return pluginDownload("dist");
+		const file = Bun.file("dist" + resource.file);
+		if (!(await file.exists())) return deny(404);
 		return new Response(file, {
 			headers: {
-				"cache-control":
-					doc || url.pathname === "/"
-						? "no-cache"
-						: "public,max-age=31536000,immutable",
-				"content-security-policy":
-					"default-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+				...webHeaders,
+				"Cache-Control":
+					resource.access === "public" ? "no-cache" : "private, no-store",
 			},
 		});
 	},

@@ -55,16 +55,66 @@ test("superadministrador dos envs, isolamento, perfis e revogação", async () =
 		expect((await post("usuarios", op)).status).toBe(403);
 		expect((await post("estado", op)).ok).toBe(true);
 		expect(
+			(
+				await post("usuarios/editar", session, {
+					id: u.id,
+					password: token(),
+					role: "admin",
+					active: false,
+				})
+			).status,
+		).toBe(403);
+		expect((await post("usuarios/editar", session, { id: u.id })).status).toBe(
+			400,
+		);
+		expect(
+			(
+				await post("usuarios/criar", session, {
+					...input,
+					email: input.email.toUpperCase(),
+					password: token(),
+				})
+			).ok,
+		).toBe(false);
+		expect((await post("estado", op)).ok).toBe(true);
+		expect(
 			(await post("usuarios/editar", session, { id: u.id, role: "admin" })).ok,
 		).toBe(true);
 		expect((await post("estado", op)).status).toBe(401);
 		const admin = await login();
 		expect((await post("usuarios", admin)).ok).toBe(true);
+		const peer = {
+			email: "peer@example.com",
+			password: token(),
+			role: "admin",
+		};
+		expect((await post("usuarios/criar", session, peer)).ok).toBe(true);
+		const peerSession = (await (await post("login", "", peer)).json()).session;
+		expect(
+			(
+				await post("usuarios/editar", peerSession, {
+					id: u.id,
+					password: peer.password,
+					active: false,
+				})
+			).status,
+		).toBe(403);
+		expect(
+			(
+				await post("senha", peerSession, {
+					id: u.id,
+					current: peer.password,
+					password: token(),
+				})
+			).status,
+		).toBe(400);
+		expect((await post("usuarios", admin)).ok).toBe(true);
+		const ownPassword = token();
 		expect(
 			(
 				await post("senha", admin, {
 					current: input.password,
-					password: token(),
+					password: ownPassword,
 				})
 			).ok,
 		).toBe(true);
@@ -76,9 +126,11 @@ test("superadministrador dos envs, isolamento, perfis e revogação", async () =
 					id: u.id,
 					password: input.password,
 				})
-			).ok,
-		).toBe(true);
+			).status,
+		).toBe(403);
+		input.password = ownPassword;
 		const fresh = await login();
+		expect((await post("usuarios", fresh)).ok).toBe(true);
 		expect(
 			(await post("usuarios/editar", session, { id: u.id, active: false })).ok,
 		).toBe(true);

@@ -39,8 +39,8 @@ test("revogar durante a leitura impede entregar o conteúdo ao agente", async ()
 			}),
 		);
 		const result = client.callTool({
-			name: "ler",
-			arguments: { conta: id, uidValidity: "1", uid: 1 },
+			name: "read_message",
+			arguments: { account: id, uidValidity: "1", uid: 1 },
 		});
 		await started.promise;
 		await s.repo.change(tenant, (state) => {

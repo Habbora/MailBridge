@@ -11,7 +11,7 @@ RUN bun install --production --frozen-lockfile --ignore-scripts
 ENV PORT=3000 BIND=0.0.0.0
 EXPOSE 3000
 COPY apps/api apps/api
-COPY apps/web/docs-path.ts apps/web/
+COPY apps/web/docs-path.ts apps/web/routes.ts apps/web/
 COPY packages packages
 ENV MAILBRIDGE_MODE=api
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD ["bun","-e","const r=await fetch('http://127.0.0.1:'+process.env.PORT+'/healthz');process.exit(r.ok?0:1)"]

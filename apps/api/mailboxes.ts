@@ -3,9 +3,11 @@ import { Limite } from "../../packages/core/control";
 import { renovar } from "../../packages/core/providers";
 import type { TenantContext, MailBackend, AccountInput } from "./context";
 import type { Mailbox } from "../../packages/core/models";
+import { type connectionNotices, noticeMessages } from "./connection-notice";
 export function mailboxes(
 	{ repo, tenant, uso }: TenantContext,
 	backend: MailBackend,
+	notify: ReturnType<typeof connectionNotices>,
 ) {
 	const tokens = new Map<string, Promise<string>>();
 	const change = <T>(fn: (s: import("../../packages/db").State) => T) =>
@@ -46,17 +48,29 @@ export function mailboxes(
 				return dados;
 			},
 			cache,
+			c.ownerId ?? tenant,
 		);
 	}
-	async function add(c: Omit<Mailbox, "id">, access_token?: string) {
+	async function add(
+		c: Omit<Mailbox, "id">,
+		access_token?: string,
+		bind?: (s: import("../../packages/db").State, c: Mailbox) => void,
+		recheckSession?: () => Promise<void>,
+	) {
 		const status = await query({ ...c, access_token }, "status", []);
-		await change((s) => {
+		// OAuth can be revoked while the IMAP server is responding.
+		await recheckSession?.();
+		const added = await change((s) => {
 			const existing = s.contas.find(
 				(x) => x.email.toLowerCase() === c.email.toLowerCase(),
 			);
 			if (
 				existing &&
-				(!c.provider || existing.provider !== c.provider || !access_token)
+				(bind ||
+					(existing.ownerId ?? tenant) !== (c.ownerId ?? tenant) ||
+					!c.provider ||
+					existing.provider !== c.provider ||
+					!access_token)
 			)
 				throw Error();
 			if (existing) {
@@ -66,13 +80,25 @@ export function mailboxes(
 				uso.invalidar(existing.id);
 				return;
 			}
-			s.contas.push({
+			const account = {
 				...c,
 				id: randomUUID(),
 				monitor: { ...status, ok: true, quando: new Date().toISOString() },
-			});
+			};
+			s.contas.push(account);
+			bind?.(s, account);
+			return account;
 		});
-		return status;
+		// The transaction owns the duplicate check. Only its successful insert
+		// triggers SMTP, never an OAuth refresh or a failed commit.
+		const avisoConexao = added
+			? await notify({ repo, tenant, uso }, added, access_token)
+			: "ja_conectada";
+		return {
+			...status,
+			avisoConexao,
+			mensagemAviso: noticeMessages[avisoConexao],
+		};
 	}
 	async function monitor() {
 		for (const c of (await repo.read(tenant)).contas) {

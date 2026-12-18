@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @source "./";
 @layer base {
+	html {
+		@apply max-lg:scroll-pt-16;
+	}
 	body {
 		@apply bg-slate-50 text-slate-800 text-sm antialiased;
 	}
@@ -10,7 +13,7 @@
 	}
 	input:not([type="checkbox"]),
 	select {
-		@apply bg-white border border-slate-300 rounded-lg p-2.5 w-full text-sm font-normal focus:outline-teal-600;
+		@apply bg-white border border-slate-300 rounded-lg p-2.5 w-full min-w-0 text-base md:text-sm font-normal focus:outline-teal-600;
 	}
 	input[type="checkbox"] {
 		@apply accent-teal-700 size-4 shrink-0;
@@ -22,7 +25,7 @@
 		@apply text-lg font-semibold tracking-tight;
 	}
 	label {
-		@apply flex flex-col gap-1.5 font-medium;
+		@apply flex flex-col gap-1.5 min-w-0 font-medium;
 	}
 	small {
 		@apply text-slate-500 text-xs;
@@ -30,15 +33,72 @@
 	form {
 		@apply flex flex-col gap-4;
 	}
+	summary {
+		@apply max-md:py-3 max-md:-my-3;
+	}
 }
 @layer components {
 	.card {
-		@apply bg-white border border-slate-200 rounded-2xl p-5 shadow-xs min-w-0;
+		@apply bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs min-w-0;
 	}
 	.row {
 		@apply flex gap-3 items-center flex-wrap border-t border-slate-100 py-4 wrap-anywhere;
 	}
 	.check {
-		@apply flex-row items-center font-normal wrap-anywhere;
+		@apply flex-row items-center font-normal wrap-anywhere max-md:min-h-11;
+	}
+	[data-slot="button"] {
+		@apply max-md:min-h-11 max-md:min-w-11 max-md:max-w-full;
+	}
+}
+.mb-language {
+	position: relative;
+	display: inline-flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	gap: 8px;
+	padding: 6px 10px;
+	font-size: 14px;
+	font-weight: 550;
+	cursor: pointer;
+	border: 1px solid #94a3b866;
+	border-radius: 10px;
+	white-space: nowrap;
+}
+.mb-language.compact {
+	gap: 5px;
+	font-size: 13px;
+	padding: 5px 8px;
+}
+.mb-language select {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: pointer;
+}
+.mb-language:focus-within {
+	outline: 3px solid #1aaf9f;
+	outline-offset: 2px;
+}
+.mb-language:hover {
+	background-color: #81968b16;
+}
+@media (max-width: 430px) {
+	.mb-nav .mb-language.compact svg {
+		display: none;
+	}
+	.mb-nav.mb-wrap > div {
+		gap: 9px;
+	}
+	.mb-nav.mb-wrap {
+		width: 94%;
+	}
+	.mb-nav.mb-wrap > a:first-child > div {
+		font-size: 17px;
+		gap: 5px;
 	}
 }
