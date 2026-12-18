@@ -51,6 +51,10 @@ Valide o acesso IMAP, SMTP e OAuth com uma caixa de teste do seu provedor antes 
 
 Para revogar o acesso, abra **Agentes** no MailBridge. As propostas pendentes continuam exigindo aprovação no painel. Refaça a autorização OAuth para escolher novas pastas e permissões. A atualização do catálogo por si só preserva os limites anteriores.
 
+Em **Agentes autorizados**, use o ID curto para diferenciar conexões com o mesmo nome. Cada nova autorização mostra a origem (OAuth ou token manual) e a data e hora locais. A renovação do token OAuth conserva a data do consentimento original. As conexões anteriores a esse registro exibem a atividade disponível, sem estimar uma data de autorização.
+
+O histórico considera as chamadas identificadas que tiveram sucesso entre os últimos 500 eventos do titular. Para conferir qual conexão está em uso, peça ao cliente MCP para listar as contas e atualize a tela de agentes. Verifique o ID e o último uso antes de revogar. A revogação também remove as propostas pendentes daquela autorização.
+
 O [plugin em ZIP](apps/web/public/mailbridge-plugin.zip) é opcional e inclui a configuração OAuth para clientes compatíveis. Se a importação carregar apenas as instruções ou pedir o aplicativo para desktop, use o cadastro acima para habilitar as ferramentas na web.
 
 ### Atualizações do MCP e do plugin

@@ -59,6 +59,7 @@ type Grant = { tenant: string; id: string; issuer: string; clientId: string };
 type Code = Ticket & {
 	tenant: string;
 	ownerId?: string;
+	autorizadoEm?: string;
 	permissions: ReturnType<typeof agente.parse>;
 };
 export function mcpOAuth(redis: Redis, repo: Repository) {
@@ -116,7 +117,13 @@ export function mcpOAuth(redis: Redis, repo: Repository) {
 		else {
 			if (body.allow !== true) return failure();
 			const permissions = agente.parse({ ...body, nome: ticket.name });
-			const code: Code = { ...ticket, tenant, permissions, ownerId };
+			const code: Code = {
+				...ticket,
+				tenant,
+				permissions,
+				ownerId,
+				autorizadoEm: new Date().toISOString(),
+			};
 			dest.searchParams.set("code", await issue("code", code, 90));
 		}
 		return json({ redirect: dest.href });
@@ -271,6 +278,8 @@ export function mcpOAuth(redis: Redis, repo: Repository) {
 				s.agentes.push({
 					...code.permissions,
 					ownerId: code.ownerId,
+					autorizadoEm: code.autorizadoEm,
+					origemAutorizacao: "oauth",
 					id,
 					hash: hash(token()),
 				});

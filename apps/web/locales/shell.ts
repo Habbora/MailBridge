@@ -31,7 +31,9 @@ export const en: Record<string, string> = {
 	"Operação concluída.": "Operation completed.",
 	"Desconectar a conta e remover seus avisos, filtros e autorizações?":
 		"Disconnect this mailbox and remove its alerts, filters and authorisations?",
-	"Revogar o token do agente?": "Revoke the agent’s token?",
+	"Revogar o acesso deste agente?": "Revoke this agent’s access?",
+	"As propostas pendentes deste agente também serão removidas.":
+		"This agent’s pending proposals will also be removed.",
 	"Copiado para a área de transferência.": "Copied to clipboard.",
 	"Selecione e copie o texto": "Select and copy the text",
 	"Verificando aplicativo…": "Checking application…",
@@ -44,6 +46,13 @@ export const en: Record<string, string> = {
 	"Copiar comando do Codex": "Copy Codex command",
 	"Copiar JSON MCP": "Copy MCP JSON",
 	"Agentes autorizados": "Authorised agents",
+	"Horários locais. O histórico considera os últimos 500 eventos.":
+		"Times are local. History covers the last 500 events.",
+	"Autorizado em": "Authorised on",
+	"Data de autorização indisponível": "Authorisation date unavailable",
+	"Primeiro uso no histórico": "First use in history",
+	"Último uso registrado": "Last recorded use",
+	"Sem uso no histórico recente": "No use in recent history",
 	"Nenhum agente autorizado.": "No agents authorised yet.",
 	"Gerenciador de cadastros": "Mailbox setup manager",
 	Envelopes: "Headers",
@@ -170,7 +179,9 @@ export const es: Record<string, string> = {
 	"Operação concluída.": "Operación completada.",
 	"Desconectar a conta e remover seus avisos, filtros e autorizações?":
 		"¿Desconectar el buzón y eliminar sus avisos, filtros y autorizaciones?",
-	"Revogar o token do agente?": "¿Revocar el token del agente?",
+	"Revogar o acesso deste agente?": "¿Revocar el acceso de este agente?",
+	"As propostas pendentes deste agente também serão removidas.":
+		"También se eliminarán las propuestas pendientes de este agente.",
 	"Copiado para a área de transferência.": "Copiado al portapapeles.",
 	"Selecione e copie o texto": "Selecciona y copia el texto",
 	"Verificando aplicativo…": "Comprobando la aplicación…",
@@ -183,6 +194,13 @@ export const es: Record<string, string> = {
 	"Copiar comando do Codex": "Copiar comando de Codex",
 	"Copiar JSON MCP": "Copiar JSON del MCP",
 	"Agentes autorizados": "Agentes autorizados",
+	"Horários locais. O histórico considera os últimos 500 eventos.":
+		"Se muestra la hora local. El historial abarca los últimos 500 eventos.",
+	"Autorizado em": "Autorizado el",
+	"Data de autorização indisponível": "Fecha de autorización no disponible",
+	"Primeiro uso no histórico": "Primer uso en el historial",
+	"Último uso registrado": "Último uso registrado",
+	"Sem uso no histórico recente": "Sin uso en el historial reciente",
 	"Nenhum agente autorizado.": "Aún no hay agentes autorizados.",
 	"Gerenciador de cadastros": "Gestor de altas",
 	Envelopes: "Cabeceras",

@@ -86,6 +86,7 @@ export function toolsFor(
 	function registrar(acao: string, mailbox: Mailbox | undefined, ok: boolean) {
 		const event = {
 			ownerId,
+			origem: "agente" as const,
 			agentId: agent.id,
 			quando: new Date().toISOString(),
 			agente: agent.nome,

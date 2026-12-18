@@ -112,17 +112,8 @@ export function useDashboard(screen: string) {
 			void client.invalidateQueries({ queryKey: ["estado"] });
 		}
 	}
-	const remove = (item: { id: string; email?: string }) => {
-		if (
-			confirm(
-				item.email
-					? t(
-							"Desconectar a conta e remover seus avisos, filtros e autorizações?",
-						)
-					: t("Revogar o token do agente?"),
-			)
-		)
-			run("remover", { id: item.id });
+	const remove = (id: string, question: string) => {
+		if (confirm(question)) run("remover", { id });
 	};
 	return {
 		d,

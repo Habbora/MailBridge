@@ -2,9 +2,11 @@ import { authStore } from "./auth";
 import { platformStore } from "./platform";
 import { panelUsers } from "./users";
 import { sql, eq, and, desc, inArray, lt } from "drizzle-orm";
+import { isChange } from "../core/tools";
 import {
 	assignedMailbox,
 	type Agent,
+	type AgentActivity,
 	type Mailbox,
 	type MailAlert,
 	type AuditEvent,
@@ -153,6 +155,54 @@ export function repository(db: PostgresJsDatabase, key: string) {
 				: [];
 		});
 	}
+	async function recentEvents(
+		tenant: string,
+		ownerId: string,
+		tx: Pick<PostgresJsDatabase, "select"> = db,
+	): Promise<AuditEvent[]> {
+		const rows = await tx
+			.select({ payload: audit.payload })
+			.from(audit)
+			.where(and(eq(audit.tenant, tenant), eq(audit.ownerId, ownerId)))
+			.orderBy(desc(audit.seq))
+			.limit(500);
+		return rows.map((row) => {
+			const event: AuditEvent = open(
+				row.payload,
+				auditContext(tenant, ownerId),
+			);
+			if (event.ownerId !== ownerId || !(event.mailboxId || event.agentId))
+				throw Error("Evento de auditoria incompatível");
+			return event;
+		});
+	}
+	async function agentActivity(tenant: string, ownerId: string) {
+		const activity = new Map<string, AgentActivity>();
+		for (const { agentId, quando, acao, ok, origem } of await recentEvents(
+			tenant,
+			ownerId,
+		)) {
+			// A decision in the dashboard is not an agent call. Old IMAP changes
+			// shared action names with approvals and cannot be attributed safely.
+			if (
+				!agentId ||
+				!ok ||
+				origem === "painel" ||
+				(!origem && (acao === "recusado" || acao === "SMTP" || isChange(acao)))
+			)
+				continue;
+			const time = Date.parse(quando);
+			if (!Number.isFinite(time)) continue;
+			const stamp = new Date(time).toISOString();
+			const usage = activity.get(agentId) ?? {};
+			if (!usage.primeiroUsoEm || stamp < usage.primeiroUsoEm)
+				usage.primeiroUsoEm = stamp;
+			if (!usage.ultimoUsoEm || stamp > usage.ultimoUsoEm)
+				usage.ultimoUsoEm = stamp;
+			activity.set(agentId, usage);
+		}
+		return activity;
+	}
 	async function read(
 		id: string,
 		history: boolean | string = false,
@@ -171,20 +221,15 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		).map(unpack);
 		const ownerId = typeof history === "string" ? history : id;
 		const historico = history
-			? (
-					await tx
-						.select()
-						.from(audit)
-						.where(and(eq(audit.tenant, id), eq(audit.ownerId, ownerId)))
-						.orderBy(desc(audit.seq))
-						.limit(500)
-				).map((r) => {
-					const event: AuditEvent = open(r.payload, auditContext(id, ownerId));
-					if (event.ownerId !== ownerId || !(event.mailboxId || event.agentId))
-						throw Error("Evento de auditoria incompatível");
-					const { quando, agente, acao, conta, ok } = event;
-					return { quando, agente, acao, conta, ok };
-				})
+			? (await recentEvents(id, ownerId, tx)).map(
+					({ quando, agente, acao, conta, ok }) => ({
+						quando,
+						agente,
+						acao,
+						conta,
+						ok,
+					}),
+				)
 			: [];
 		const [settings] = await tx
 			.select({ templates: tenants.templates })
@@ -391,6 +436,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		tenantByDigest,
 		agent,
 		activeAgent,
+		agentActivity,
 		authorizedMailboxes,
 		read,
 		change,

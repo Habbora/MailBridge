@@ -9,12 +9,97 @@ import type { Controls } from "./useDashboard";
 import { ShieldCheck } from "lucide-react";
 import { ChatGPTSetup, PluginDownload } from "./ChatGPTSetup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./lib/api";
+import { api, date } from "./lib/api";
 import {
 	authorizedRoles,
 	FolderAccess,
 	FolderRoleSummary,
 } from "./FolderAccess";
+
+type AuthorizedAgent = DashboardState["agentes"][number];
+
+function authorizationInfo(agent: AuthorizedAgent) {
+	const { autorizadoEm, primeiroUsoEm, ultimoUsoEm, origemAutorizacao } = agent;
+	const dates: { label: string; at?: string }[] = [
+		{
+			label: autorizadoEm
+				? t("Autorizado em")
+				: t("Data de autorização indisponível"),
+			at: autorizadoEm,
+		},
+	];
+	if (
+		!autorizadoEm &&
+		primeiroUsoEm &&
+		ultimoUsoEm &&
+		date(primeiroUsoEm) !== date(ultimoUsoEm)
+	)
+		dates.push({ label: t("Primeiro uso no histórico"), at: primeiroUsoEm });
+	dates.push({
+		label: ultimoUsoEm
+			? t("Último uso registrado")
+			: t("Sem uso no histórico recente"),
+		at: ultimoUsoEm,
+	});
+	return {
+		id: "ID " + agent.id.slice(0, 8),
+		source:
+			origemAutorizacao === "oauth"
+				? "OAuth"
+				: origemAutorizacao === "token"
+					? t("Token manual")
+					: undefined,
+		dates,
+	};
+}
+
+function AgentIdentity({ agent }: { agent: AuthorizedAgent }) {
+	const { id, source, dates } = authorizationInfo(agent);
+	return (
+		<header className="mb-2">
+			<h3
+				className="flex flex-wrap items-center gap-2"
+				id={"agent-" + agent.id}
+			>
+				<bdi className="font-semibold text-base">{agent.nome}</bdi>
+				<code className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">
+					{id}
+				</code>
+				{source && (
+					<span className="text-xs font-medium text-teal-800">{source}</span>
+				)}
+			</h3>
+			<div className="mt-2 grid gap-1 text-xs leading-5 text-slate-600">
+				{dates.map(({ label, at }) => (
+					<p key={label} className="flex flex-wrap gap-x-2">
+						<span>{label}</span>
+						{at && (
+							<time
+								className="font-medium tabular-nums text-slate-800"
+								dateTime={at}
+							>
+								{date(at)}
+							</time>
+						)}
+					</p>
+				))}
+			</div>
+		</header>
+	);
+}
+
+function revokePrompt(agent: AuthorizedAgent) {
+	const { id, source, dates } = authorizationInfo(agent);
+	return [
+		t("Revogar o acesso deste agente?"),
+		"",
+		[id, source, agent.nome].filter(Boolean).join(" · "),
+		...dates.map(({ label, at }) => (at ? label + " " + date(at) : label)),
+		"",
+		t("As propostas pendentes deste agente também serão removidas."),
+	].join("\n");
+}
+
 function automaticActions(p: BoxPermissions) {
 	return [
 		p.autoMover && t("Mover entre pastas sem aprovação"),
@@ -126,13 +211,25 @@ export function Agents({
 						</div>
 					</details>
 					<section className="card">
-						<h2 className="mb-3">{t("Agentes autorizados")}</h2>
-						{!agentes.length && <p>{t("Nenhum agente autorizado.")}</p>}
+						<h2>{t("Agentes autorizados")}</h2>
+						{agentes.length ? (
+							<p className="mt-1 mb-3 text-xs text-slate-600">
+								{t(
+									"Horários locais. O histórico considera os últimos 500 eventos.",
+								)}
+							</p>
+						) : (
+							<p className="mt-3">{t("Nenhum agente autorizado.")}</p>
+						)}
 						{agentes.map((a) => (
-							<div className="row" key={a.id}>
-								<div className="flex-1">
-									<b>{a.nome}</b>
-									<p>{a.contas.map(email).join(", ")}</p>
+							<article
+								className="row items-start"
+								key={a.id}
+								aria-labelledby={"agent-" + a.id}
+							>
+								<div className="max-sm:w-full sm:flex-1 min-w-0">
+									<AgentIdentity agent={a} />
+									{!a.permissoes && <p>{a.contas.map(email).join(", ")}</p>}
 									{a.gerenciar && (
 										<p className="text-teal-700">
 											{t("Gerenciador de cadastros")}
@@ -173,7 +270,7 @@ export function Agents({
 												</p>
 											);
 										})}
-									<details className="mt-3 text-xs">
+									<details className="mt-3 text-xs text-teal-800">
 										<summary className="cursor-pointer">
 											{t("Pastas autorizadas")}
 										</summary>
@@ -187,12 +284,14 @@ export function Agents({
 								</div>
 								<Button
 									variant="destructive"
+									className="max-sm:w-full"
+									aria-describedby={"agent-" + a.id}
 									disabled={busy}
-									onClick={() => remove(a)}
+									onClick={() => remove(a.id, revokePrompt(a))}
 								>
 									{t("Revogar")}
 								</Button>
-							</div>
+							</article>
 						))}
 					</section>
 				</div>

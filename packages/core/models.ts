@@ -51,6 +51,8 @@ export type BoxPermissions = {
 };
 export interface Agent {
 	ownerId?: string;
+	autorizadoEm?: string;
+	origemAutorizacao?: "oauth" | "token";
 	gerenciar?: boolean;
 	permissoes?: Record<string, BoxPermissions>;
 	id: string;
@@ -142,7 +144,10 @@ export interface Audit {
 	conta?: string;
 	ok: boolean;
 }
-export type AuditEvent = Audit & { ownerId: string } & (
+export type AuditEvent = Audit & {
+	ownerId: string;
+	origem?: "agente" | "painel";
+} & (
 		| { agentId: string; mailboxId?: never; conta?: never }
 		| { agentId?: string; mailboxId: string; conta: string }
 	);
@@ -177,6 +182,10 @@ export interface Usage {
 		ttl: number;
 	};
 }
+export type AgentActivity = {
+	primeiroUsoEm?: string;
+	ultimoUsoEm?: string;
+};
 export interface DashboardState {
 	modelos: ProviderTemplate[];
 	name: string;
@@ -191,7 +200,7 @@ export interface DashboardState {
 	contas: (Omit<Mailbox, "senha" | "refresh_token"> & {
 		smtpEnabled?: boolean;
 	})[];
-	agentes: Omit<Agent, "hash">[];
+	agentes: (Omit<Agent, "hash"> & AgentActivity)[];
 	fila: (Draft | ImapProposal)[];
 	historico: Audit[];
 }

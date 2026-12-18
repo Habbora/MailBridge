@@ -5,12 +5,21 @@ import { token, hash } from "../../packages/core/crypto";
 import { disponiveis } from "../../packages/core/providers";
 import { conta, agente } from "../../packages/core/schemas";
 import { resumo } from "../../packages/core/public";
+import type { DashboardState } from "../../packages/core/models";
 import type { TenantContext } from "./context";
 import type { mailboxes } from "./mailboxes";
 import type { decisions } from "./decisions";
 import { json } from "./http";
 import { savedTemplates, saveTemplate, editAccount } from "./account-settings";
 const id = z.uuid();
+type ListedAgent = DashboardState["agentes"][number];
+function latestFirst(a: ListedAgent, b: ListedAgent) {
+	// A legacy grant's activity does not establish its creation date.
+	if (!!a.autorizadoEm !== !!b.autorizadoEm) return a.autorizadoEm ? -1 : 1;
+	const first = a.autorizadoEm ?? a.ultimoUsoEm ?? "";
+	const second = b.autorizadoEm ?? b.ultimoUsoEm ?? "";
+	return second.localeCompare(first) || a.id.localeCompare(b.id);
+}
 const dashboardScreen = z
 	.enum([
 		"accounts",
@@ -100,7 +109,11 @@ export function adminRoutes(
 								})),
 							});
 						case "agents":
-						case "consent":
+						case "consent": {
+							const activity =
+								screen === "agents" && db.agentes.length
+									? await repo.agentActivity(tenant, ownerId)
+									: undefined;
 							return json({
 								...base,
 								contas: db.contas.map(({ id, email, smtp }) => ({
@@ -109,11 +122,15 @@ export function adminRoutes(
 									smtpEnabled: !!smtp,
 								})),
 								...(screen === "agents" && {
-									agentes: db.agentes.map(
-										({ hash, ownerId, ...agent }) => agent,
-									),
+									agentes: db.agentes
+										.map(({ hash, ownerId, ...agent }) => ({
+											...agent,
+											...activity?.get(agent.id),
+										}))
+										.sort(latestFirst),
 								}),
 							});
+						}
 						case "approvals": {
 							const boxes = new Set(db.fila.map((item) => item.conta));
 							const authors = new Set(db.fila.map((item) => item.agente));
@@ -244,6 +261,8 @@ export function adminRoutes(
 					s.agentes.push({
 						...a,
 						ownerId,
+						autorizadoEm: new Date().toISOString(),
+						origemAutorizacao: "token",
 						id: randomUUID(),
 						hash: hash(chave),
 					});

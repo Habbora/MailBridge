@@ -176,12 +176,17 @@ test("ChatGPT web: registro dinâmico, consentimento e PKCE limitam o MCP às pa
 test("OAuth mantém a automação de cada autorização separada ao renovar o token", async () => {
 	const s = await fixture();
 	try {
-		const { id, approve, exchange, verifier } = await setupOAuth(s);
+		const { id, approve, exchange, verifier, call } = await setupOAuth(s);
+		const list = async () =>
+			(await (await call("estado", { screen: "agents" })).json()).agentes;
+		const started = Date.now();
 		const grant = async (options = {}) => {
 			const consent = await approve(
 				true,
 				{},
 				{
+					autorizadoEm: "2000-01-01T00:00:00Z",
+					origemAutorizacao: "token",
 					permissoes: {
 						[id]: {
 							ler: false,
@@ -210,6 +215,17 @@ test("OAuth mantém a automação de cada autorização separada ao renovar o to
 		};
 		const previous = await grant();
 		const next = await grant({ autoApagar: true, autoMover: false });
+		const before = await list();
+		expect(before).toHaveLength(2);
+		for (const agent of before) {
+			expect(agent.origemAutorizacao).toBe("oauth");
+			expect(Date.parse(agent.autorizadoEm)).toBeGreaterThanOrEqual(started);
+			expect(Date.parse(agent.autorizadoEm)).toBeLessThanOrEqual(Date.now());
+			expect(agent.ultimoUsoEm).toBeUndefined();
+		}
+		expect(Date.parse(before[0].autorizadoEm)).toBeGreaterThanOrEqual(
+			Date.parse(before[1].autorizadoEm),
+		);
 		for (const refresh_token of [previous, next]) {
 			const renewed = await exchange({
 				grant_type: "refresh_token",
@@ -235,6 +251,9 @@ test("OAuth mantém a automação de cada autorização separada ao renovar o to
 				const [item] = Array.isArray(result.content) ? result.content : [];
 				expect(item?.type).toBe("text");
 				expect(item.text).not.toMatch(/virtual|MBVault-/i);
+				expect(item.text).not.toMatch(
+					/autorizadoEm|origemAutorizacao|ultimoUsoEm|primeiroUsoEm/,
+				);
 				expect(JSON.parse(item.text)[0].permissions.sort()).toEqual(
 					[
 						"organize",
@@ -246,6 +265,16 @@ test("OAuth mantém a automação de cada autorização separada ao renovar o to
 			} finally {
 				await client.close();
 			}
+		}
+		const after = await list();
+		expect(after).toHaveLength(2);
+		for (const [i, agent] of after.entries()) {
+			expect(agent.id).toBe(before[i].id);
+			expect(agent.autorizadoEm).toBe(before[i].autorizadoEm);
+			expect(Date.parse(agent.ultimoUsoEm)).toBeGreaterThanOrEqual(
+				Date.parse(agent.autorizadoEm),
+			);
+			expect(agent.primeiroUsoEm).toBe(agent.ultimoUsoEm);
 		}
 	} finally {
 		await s.stop();

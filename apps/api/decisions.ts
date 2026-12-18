@@ -131,6 +131,7 @@ export function decisions(
 			return repo
 				.log(tenant, {
 					ownerId,
+					origem: "painel",
 					agentId: a.id,
 					mailboxId: c.id,
 					quando: new Date().toISOString(),

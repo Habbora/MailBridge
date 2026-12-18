@@ -145,7 +145,14 @@ export function Accounts({
 								variant="destructive"
 								className="max-sm:col-span-2"
 								disabled={busy}
-								onClick={() => remove(c)}
+								onClick={() =>
+									remove(
+										c.id,
+										t(
+											"Desconectar a conta e remover seus avisos, filtros e autorizações?",
+										),
+									)
+								}
 							>
 								{t("Desconectar")}
 							</Button>

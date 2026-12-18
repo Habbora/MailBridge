@@ -179,6 +179,16 @@ test("cada tela recebe apenas seus dados e contadores do dono, mantendo o estado
 					smtpEnabled: false,
 				});
 			}
+			if (screen === "agents") {
+				expect(state.agentes[0]).toMatchObject({
+					id: primary,
+					primeiroUsoEm: now,
+					ultimoUsoEm: now,
+				});
+				expect(state.agentes[0]).not.toHaveProperty("autorizadoEm");
+				expect(state.agentes[1]).not.toHaveProperty("ultimoUsoEm");
+				expect(text).not.toContain(ownerId);
+			}
 			if (screen === "approvals") {
 				expect(state.agentes).toEqual([{ id: primary, nome: "Assistente" }]);
 				expect(state.contas).toEqual([
@@ -193,6 +203,109 @@ test("cada tela recebe apenas seus dados e contadores do dono, mantendo o estado
 		expect(legacy.fila[0].texto).toBe(draft);
 		expect(legacy.historico).toHaveLength(1);
 		expect(legacy.uso.limites).toBeDefined();
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
+test("autorizações homônimas distinguem criação, chamadas reais e decisões do painel", async () => {
+	const s = await fixture();
+	try {
+		const tenant = (await s.repo.tenant(s.admin))!.id;
+		async function post(path: string, body: object) {
+			const res = await fetch(new URL("/api/" + path, s.url), {
+				method: "POST",
+				headers: { authorization: "Bearer " + s.admin },
+				body: JSON.stringify(body),
+			});
+			expect(res.status).toBe(200);
+			return res.json();
+		}
+		const legacy = [
+			crypto.randomUUID(),
+			crypto.randomUUID(),
+			crypto.randomUUID(),
+		];
+		await s.repo.change(tenant, (state) => {
+			for (const id of legacy)
+				state.agentes.push({
+					id,
+					nome: "ChatGPT",
+					gerenciar: true,
+					ler: false,
+					contas: [],
+					hash: token(),
+				});
+		});
+		const first = "2026-01-01T12:00:00.000Z";
+		const second = "2026-01-02T12:00:00.000Z";
+		const third = "2026-01-03T12:00:00.000Z";
+		const event = (
+			agentId: string,
+			quando: string,
+			acao: string,
+			origem?: "agente" | "painel",
+			ok = true,
+		) =>
+			s.repo.log(tenant, {
+				ownerId: tenant,
+				agentId,
+				agente: "ChatGPT",
+				quando,
+				acao,
+				ok,
+				origem,
+			});
+		// Simulate out-of-order inserts and a decision on an old pending proposal.
+		await event(legacy[1], third, "mover_para_lixeira", "agente");
+		await event(legacy[0], second, "contas");
+		await event(legacy[1], first, "listar_pastas");
+		await event(legacy[0], third, "recusado");
+		await event(legacy[0], third, "mover_mensagens", "painel");
+		await event(legacy[2], third, "contas", "agente", false);
+		await event(legacy[2], third, "mover_mensagens");
+		await event(legacy[2], third, "SMTP");
+		const start = Date.now();
+		const { chave } = await post("agente", {
+			nome: "ChatGPT",
+			gerenciar: true,
+			contas: [],
+			autorizadoEm: first,
+			origemAutorizacao: "oauth",
+			ultimoUsoEm: second,
+		});
+		const finish = Date.now();
+		const { agentes } = await post("estado", { screen: "agents" });
+		expect(agentes).toHaveLength(4);
+		const [manual, recent, older, unknown] = agentes;
+		expect(manual.origemAutorizacao).toBe("token");
+		expect(Date.parse(manual.autorizadoEm)).toBeGreaterThanOrEqual(start);
+		expect(Date.parse(manual.autorizadoEm)).toBeLessThanOrEqual(finish);
+		expect(manual.ultimoUsoEm).toBeUndefined();
+		expect(recent).toMatchObject({
+			id: legacy[1],
+			primeiroUsoEm: first,
+			ultimoUsoEm: third,
+		});
+		expect(older).toMatchObject({
+			id: legacy[0],
+			primeiroUsoEm: second,
+			ultimoUsoEm: second,
+		});
+		expect(unknown.id).toBe(legacy[2]);
+		expect(unknown.ultimoUsoEm).toBeUndefined();
+		for (const agent of [recent, older, unknown]) {
+			expect(agent.autorizadoEm).toBeUndefined();
+			expect(agent.origemAutorizacao).toBeUndefined();
+		}
+		expect(JSON.stringify(agentes)).not.toContain(chave);
+		expect(JSON.stringify(agentes)).not.toMatch(/hash|ownerId|agentId/);
+		const history = await post("estado", { screen: "history" });
+		expect(JSON.stringify(history)).not.toMatch(/origem|agentId|ultimoUsoEm/);
+		await post("remover", { id: older.id });
+		const remaining = await post("estado", { screen: "agents" });
+		expect(remaining.agentes).toEqual([manual, recent, unknown]);
+		expect((await s.repo.agent(chave))?.agent.id).toBe(manual.id);
 	} finally {
 		await s.stop();
 	}
