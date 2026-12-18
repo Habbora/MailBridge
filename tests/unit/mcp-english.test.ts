@@ -64,6 +64,8 @@ test("MCP publica um único catálogo em inglês, mantendo os validadores de cad
 		unread: true,
 		text: "Olá mundo",
 		part: "2.1",
+		temporary: true,
+		attachmentIds: [crypto.randomUUID()],
 		uids: [1, 2],
 		destination: "Arquivo/Ideias",
 		to: "teste@example.org",

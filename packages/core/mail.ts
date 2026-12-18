@@ -214,7 +214,13 @@ export async function lerCaixa(client, action, args: any[] = []) {
 				};
 			}
 			if (action === "anexos" || action === "baixar")
-				return await attachments(client, msg, action, args[2]);
+				return await attachments(
+					client,
+					msg,
+					action,
+					args[2],
+					args[6] === true,
+				);
 			return { ...folder, ...(await readText(client, msg)) };
 		} finally {
 			lock.release();

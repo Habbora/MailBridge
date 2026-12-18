@@ -1,3 +1,4 @@
+import MailComposer from "nodemailer/lib/mail-composer";
 import { randomBytes, createHash } from "node:crypto";
 import nodemailer from "nodemailer";
 import { mailEndpoint } from "./mail-endpoint";
@@ -244,15 +245,36 @@ export async function enviar(c, draft) {
 			: { user: c.usuario || c.email, pass: c.senha },
 	});
 	try {
+		const raw = await composeEmail(c.email, draft);
 		await transport.sendMail({
 			from: c.email,
-			to: draft.para,
-			subject: draft.assunto,
-			text: draft.texto,
-			inReplyTo: draft.referencia,
-			references: draft.referencia,
+			raw,
+			envelope: { from: c.email, to: [draft.para] },
 		});
 	} finally {
 		transport.close();
 	}
+}
+
+export async function composeEmail(
+	from: string,
+	draft,
+	limit = Number(process.env.SMTP_MAX_BYTES ?? 25 * 1024 ** 2),
+) {
+	const raw = await new MailComposer({
+		disableFileAccess: true,
+		disableUrlAccess: true,
+		attachments: draft.attachments,
+		from,
+		to: draft.para,
+		subject: draft.assunto,
+		text: draft.texto,
+		inReplyTo: draft.referencia,
+		references: draft.referencia,
+	})
+		.compile()
+		.build();
+
+	if (!Number.isSafeInteger(limit) || raw.length > limit) throw Error();
+	return raw;
 }

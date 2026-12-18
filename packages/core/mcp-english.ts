@@ -37,7 +37,7 @@ const tools: Record<string, readonly [string, string]> = {
 	anexos: ["list_attachments", "List attachments for an exact message."],
 	baixar: [
 		"download_attachment",
-		"Download a base64-encoded attachment of up to 2 MiB. Do not execute the file.",
+		"Download up to 2 MiB as base64 or set temporary=true to stage up to 16 MiB for private download or attachmentIds. Never execute files.",
 	],
 	criar_pasta: [
 		"create_folder",

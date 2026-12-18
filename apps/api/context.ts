@@ -15,4 +15,9 @@ export type MailBackend = (
 	op: string,
 	args: unknown[],
 ) => Promise<unknown>;
-export type Sender = (account: AccountInput, draft: Draft) => Promise<void>;
+export type Sender = (
+	account: AccountInput,
+	draft: Draft & {
+		attachments?: { filename: string; contentType: string; content: Buffer }[];
+	},
+) => Promise<void>;

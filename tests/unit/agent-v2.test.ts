@@ -84,6 +84,39 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		const data = JSON.stringify(await call("list_accounts"));
 		expect(data).not.toContain("Virtual");
 		expect(data).not.toContain("MBVault");
+		const fileRequest = (
+			box: string,
+			id?: string,
+			body?: Buffer,
+			token = f.admin,
+		) =>
+			fetch(
+				new URL("/api/attachments/" + (id ? "download" : "upload"), f.url),
+				{
+					method: "POST",
+					headers: {
+						Authorization: "Bearer " + token,
+						"x-mailbox": box,
+						"x-filename": "teste.pdf",
+						"content-type": "application/pdf",
+						"x-attachment-id": id ?? "",
+					},
+					body: body && new Uint8Array(body),
+				},
+			);
+		const pdf = Buffer.from("%PDF-1.4\n%teste\n%%EOF");
+		const file = await (await fileRequest(c, undefined, pdf)).json();
+		expect(file.size).toBe(pdf.length);
+		const large = Buffer.concat([pdf, Buffer.alloc(2 * 1024 ** 2)]);
+		const big = await (await fileRequest(c, undefined, large)).json();
+		expect(big.size).toBe(large.length);
+		expect((await fileRequest(b, big.id)).ok).toBeFalse();
+		expect((await fileRequest(c, big.id, undefined, f.other)).ok).toBeFalse();
+		expect(
+			Buffer.from(await (await fileRequest(c, big.id)).arrayBuffer()).equals(
+				large,
+			),
+		).toBeTrue();
 		const msg = {
 			to: "ana@example.org",
 			subject: "Teste",
@@ -96,7 +129,13 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 			(await call("send_email", { account: c, ...msg })).isError,
 		).toBeTrue();
 		expect(
-			(await call("propose_email", { account: c, ...msg })).isError,
+			(
+				await call("propose_email", {
+					account: c,
+					...msg,
+					attachmentIds: [file.id],
+				})
+			).isError,
 		).toBeFalsy();
 		expect(
 			(await call("propose_email", { account: b, ...msg })).isError,
@@ -109,10 +148,15 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(f.enviados[0].conta).toBe(b);
 		const queue = (await state()).fila;
 		expect(queue).toHaveLength(2);
+		const pending = queue.find((d) => d.conta === c);
+		expect(pending.filesInfo).toEqual([file]);
 		expect(
-			(await post("decidir", { id: queue[0].id, aprovar: true })).ok,
+			(await post("decidir", { id: pending.id, aprovar: true })).ok,
 		).toBeTrue();
 		expect(f.enviados.length).toBe(2);
+		expect(
+			(f.enviados[1] as any).attachments[0].content.equals(pdf),
+		).toBeTrue();
 	} finally {
 		await client.close();
 		await f.stop();

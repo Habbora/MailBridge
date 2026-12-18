@@ -1,3 +1,4 @@
+import { stage, snapshot, scopeFor } from "./attachments";
 import { randomUUID } from "node:crypto";
 import {
 	catalog,
@@ -125,6 +126,7 @@ export function toolsFor(
 			})
 			.parse(dados);
 		const draft = {
+			...snapshot(scopeFor(tenant, ownerId, c.id), args.attachmentIds, agent),
 			id: randomUUID(),
 			ownerId,
 			agente: agent.id,
@@ -183,6 +185,7 @@ export function toolsFor(
 		]);
 		verifyPreview(dados, previa, virtual);
 		const proposal: ImapProposal = {
+			...snapshot(scopeFor(tenant, ownerId, c.id), dados.attachmentIds, agent),
 			id: randomUUID(),
 			ownerId,
 			agente: agent.id,
@@ -309,6 +312,16 @@ export function toolsFor(
 			c.id,
 			...(scope ? [scope] : []),
 		];
+		if (name === "baixar" && args.temporary) {
+			const file = await query(c, name, [...params.slice(0, 5), scope, true]);
+			return stage(
+				scopeFor(tenant, ownerId, c.id),
+				file.nome,
+				file.tipo,
+				file.content,
+				{ agent: agent.id, pasta: args.pasta ?? "INBOX", virtual },
+			);
+		}
 		return query(c, name, params, true);
 	}
 	async function execute(name: string, input: unknown) {
@@ -325,8 +338,10 @@ export function toolsFor(
 			const fresh = await repo.activeAgent(tenant, agent.id);
 			checkAccess(fresh, name, args, especiais);
 			if ((fresh.ownerId ?? tenant) !== ownerId) throw Error();
-			const automatic = automaticChange(agent, name, args.conta);
-			if (automatic !== automaticChange(fresh, name, args.conta)) throw Error();
+			const autoAllowed = automaticChange(agent, name, args.conta);
+			const automatic = autoAllowed && !args.attachmentIds;
+			if (autoAllowed !== automaticChange(fresh, name, args.conta))
+				throw Error();
 			if (
 				args.conta &&
 				virtualKey(fresh, args.conta) !== virtualKey(agent, args.conta)

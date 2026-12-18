@@ -27,7 +27,13 @@ function parteTexto(
 	}
 	return null;
 }
-export async function attachments(client, msg, action: string, part?: string) {
+export async function attachments(
+	client,
+	msg,
+	action: string,
+	part?: string,
+	temporary = false,
+) {
 	const arquivos: any[] = [];
 	function visitar(n) {
 		if (!n) return;
@@ -45,7 +51,7 @@ export async function attachments(client, msg, action: string, part?: string) {
 	if (action === "anexos") return arquivos;
 	const arquivo = arquivos.find((a) => a.parte === part);
 	if (!arquivo) throw Error("anexo ausente");
-	const max = 2 * 1024 * 1024;
+	const max = (temporary ? 16 : 2) * 1024 * 1024;
 	const { content } = await client.download(msg.uid, arquivo.parte, {
 		uid: true,
 		maxBytes: max + 1,
@@ -55,9 +61,10 @@ export async function attachments(client, msg, action: string, part?: string) {
 	let size = 0;
 	for await (const chunk of content) {
 		size += chunk.length;
-		if (size > max) throw Error("anexo excede 2 MiB");
+		if (size > max) throw Error("anexo excede limite");
 		chunks.push(Buffer.from(chunk));
 	}
+	if (temporary) return { ...arquivo, content: Buffer.concat(chunks) };
 	return { ...arquivo, base64: Buffer.concat(chunks).toString("base64") };
 }
 

@@ -12,7 +12,7 @@ const { api, monitor, deliver } = app(db, redis, key);
 api.listen({
 	hostname: process.env.BIND ?? "127.0.0.1",
 	port: Number(process.env.PORT || 8787),
-	maxRequestBodySize: 65536,
+	maxRequestBodySize: 16 * 1024 ** 2,
 	idleTimeout: 90,
 });
 const tick = () => monitor().catch(() => console.error("Falha ao monitorar"));

@@ -75,8 +75,8 @@ const descriptions: Record<string, [string, string]> = {
 		"Lista los adjuntos de un mensaje concreto.",
 	],
 	download_attachment: [
-		"Baixa um anexo de até 2 MiB em base64. Não execute o arquivo.",
-		"Descarga en base64 un adjunto de hasta 2 MiB. No ejecutes el archivo.",
+		"Baixa até 2 MiB em base64. Com temporary=true, retorna um ID temporário para até 16 MiB. Não execute o arquivo.",
+		"Descarga hasta 2 MiB en base64. Con temporary=true, devuelve un ID temporal para hasta 16 MiB. No ejecutes el archivo.",
 	],
 	create_folder: [
 		"Propõe criar uma pasta com caminho autorizado.",

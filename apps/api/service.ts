@@ -1,3 +1,4 @@
+import { lookup, stage, scopeFor } from "./attachments";
 import { manager } from "./manager";
 import { platformService } from "./platform";
 import { pluginDownload } from "../web/docs-path";
@@ -151,6 +152,32 @@ export function app(
 			"/*",
 			async ({ request: req, server }) => {
 				const url = new URL(req.url);
+				if (
+					url.pathname !== "/api/attachments/upload" &&
+					req.body &&
+					(!req.headers.has("content-length") ||
+						Number(req.headers.get("content-length")) > 65536)
+				) {
+					const reader = req.body.getReader();
+					let n = 0;
+					const chunks: Uint8Array[] = [];
+					while (true) {
+						const { value, done } = await reader.read();
+						if (done) break;
+						n += value.length;
+						if (n > 65536) {
+							void reader.cancel();
+							return json({}, 413);
+						}
+						chunks.push(value);
+					}
+					req = new Request(req.url, {
+						method: req.method,
+						headers: req.headers,
+						body: Buffer.concat(chunks),
+						signal: req.signal,
+					});
+				}
 				const issuer = publicOrigin ?? url.origin;
 				const origin = req.headers.get("origin");
 				const internal =
@@ -295,6 +322,56 @@ export function app(
 					const actor = owner.user?.id ?? owner.id;
 					const ctx = get(owner.id);
 					await ctx.uso.consumir("admin", "painel", 120, actor);
+					if (
+						req.method === "POST" &&
+						url.pathname.startsWith("/api/") &&
+						(path === "/attachments/upload" || path === "/attachments/download")
+					) {
+						const box = z.string().min(1).parse(req.headers.get("x-mailbox"));
+						const account = (await repo.read(owner.id)).contas.find(
+							(c) => c.id === box && (c.ownerId ?? owner.id) === actor,
+						);
+						if (!account) return json({}, 404);
+						const scope = scopeFor(owner.id, actor, box);
+						if (path === "/attachments/upload") {
+							const name = decodeURIComponent(
+								req.headers.get("x-filename") ?? "",
+							);
+							return json(
+								stage(
+									scope,
+									name,
+									req.headers.get("content-type") ?? "application/octet-stream",
+									Buffer.from(await req.arrayBuffer()),
+								),
+							);
+						}
+						const { content, info } = lookup(
+							scope,
+							req.headers.get("x-attachment-id") ?? "",
+						);
+						let offset = 0;
+						return new Response(
+							new ReadableStream({
+								pull(controller) {
+									if (offset >= content.length) return controller.close();
+									controller.enqueue(content.subarray(offset, offset + 65536));
+									offset += 65536;
+								},
+							}),
+							{
+								headers: {
+									"Content-Type": "application/octet-stream",
+									"X-Content-Type-Options": "nosniff",
+									"Cache-Control": "private, no-store",
+									"Content-Length": String(info.size),
+									"Content-Disposition":
+										"attachment; filename*=UTF-8''" +
+										encodeURIComponent(info.filename),
+								},
+							},
+						);
+					}
 					if (path === "/oauth") {
 						if (!browser) return json({}, 403);
 						const { provider, email } = z

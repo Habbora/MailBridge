@@ -391,6 +391,22 @@ test("salva rascunho MIME sem enviar e sem incluir o corpo na prévia", async ()
 	expect(calls.message).toContain(draft.texto);
 });
 
+test("rascunho aprovado preserva os bytes do anexo no APPEND", async () => {
+	const { client, approval, calls } = fixture();
+	const previa = await organize(client, "salvar_rascunho", draft);
+	const content = Buffer.from("%PDF-1.4\n%teste\n%%EOF");
+	await organize(client, "salvar_rascunho", {
+		...draft,
+		previa,
+		...approval,
+		getAttachments: () => [
+			{ filename: "teste.pdf", contentType: "application/pdf", content },
+		],
+	});
+	expect(calls.message).toContain("Content-Type: application/pdf");
+	expect(calls.message).toContain(content.toString("base64"));
+});
+
 test("edição recusa pasta inferida, anexos, flag ausente e servidor sem MOVE antes de gravar", async () => {
 	const { client, approval, events, flags, part } = fixture();
 	const args = { ...edit, ...approval };

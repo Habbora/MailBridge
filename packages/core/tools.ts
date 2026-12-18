@@ -75,6 +75,12 @@ export function catalog(p: Permissions) {
 	const uid = z.number().int().positive().max(4294967295);
 	const msg = { ...folder, uidValidity, uid };
 	const date = z.union([z.iso.date(), ...isoTime.options]).optional();
+	const attachmentIds = z
+		.array(z.uuid())
+		.min(1)
+		.max(10)
+		.refine((ids) => new Set(ids).size === ids.length)
+		.optional();
 	const texto = z.string().trim().min(1).max(16000);
 	const filtro = z.string().trim().min(1).max(200).optional();
 	add("contas", "Lista contas autorizadas");
@@ -119,10 +125,18 @@ export function catalog(p: Permissions) {
 		);
 	if (p.anexos) {
 		add("anexos", "Lista anexos da mensagem", msg);
-		add("baixar", "Anexo em base64 até 2 MiB. Não execute o arquivo.", {
-			...msg,
-			parte: z.string().regex(/^\d+(\.\d+)*$/),
-		});
+		add(
+			"baixar",
+			"Base64 até 2 MiB ou temporary=true para obter um ID até 16 MiB. Não execute o arquivo.",
+			{
+				...msg,
+				temporary: z
+					.boolean()
+					.optional()
+					.describe("Stage up to 16 MiB and return an ID instead of base64"),
+				parte: z.string().regex(/^\d+(\.\d+)*$/),
+			},
+		);
 	}
 	const exact = { ...box, pasta: folderName };
 	const review = "Mostre a prévia ao usuário. Só após aprovação no painel.";
@@ -167,7 +181,7 @@ export function catalog(p: Permissions) {
 		}
 	}
 	if (p.rascunhos) {
-		const draft = { ...exact, ...recipient, texto };
+		const draft = { ...exact, ...recipient, texto, attachmentIds };
 		add(
 			"salvar_rascunho",
 			"Salva em Rascunhos sem enviar. " + review,
@@ -187,13 +201,13 @@ export function catalog(p: Permissions) {
 		add(
 			"propor_envio",
 			"Prepara e-mail para aprovação humana",
-			{ ...box, ...recipient, texto },
+			{ ...box, ...recipient, texto, attachmentIds },
 			false,
 		);
 		add(
 			"propor_resposta",
 			"Prepara resposta ao Reply-To ou remetente para aprovação humana",
-			{ ...msg, texto },
+			{ ...msg, texto, attachmentIds },
 			false,
 		);
 	}

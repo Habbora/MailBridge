@@ -35,6 +35,9 @@ type Result = OrganizationPreview & {
 	novosUids?: { uid: number; novoUid: number }[];
 };
 type Args = ImapProposal["dados"] & {
+	getAttachments?: () =>
+		| { filename: string; contentType: string; content: Buffer }[]
+		| undefined;
 	especiais?: FolderRoles;
 	virtual?: string;
 	de?: string;
@@ -459,6 +462,7 @@ async function operate(
 				to: contents.para,
 				subject: contents.assunto,
 				text: contents.texto,
+				attachments: args.getAttachments?.(),
 				disableFileAccess: true,
 				disableUrlAccess: true,
 			})

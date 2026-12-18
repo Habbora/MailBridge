@@ -1,3 +1,4 @@
+import { resolveFiles, scopeFor } from "./attachments";
 import type { TenantContext, Sender } from "./context";
 import type { mailboxes } from "./mailboxes";
 import { automaticChange, checkAccess, virtualKey } from "./agent-access";
@@ -11,6 +12,15 @@ import {
 } from "../../packages/core/models";
 import { OrganizationError } from "../../packages/core/organization";
 
+function approvedFiles(...args: Parameters<typeof resolveFiles>) {
+	try {
+		return resolveFiles(...args);
+	} catch {
+		throw new OrganizationError(
+			"Anexo expirado, alterado ou indisponível. Prepare uma nova proposta para aprovação.",
+		);
+	}
+}
 function validate(agent: Agent | undefined, draft: Draft | ImapProposal) {
 	if ("operacao" in draft) {
 		if (
@@ -47,18 +57,26 @@ export async function applyImapChange(
 		)
 			throw Error();
 		validate(live, draft);
+		return approvedFiles(
+			scopeFor(tenant, ownerId, c.id),
+			draft.filesInfo,
+			live,
+		);
 	};
-	await validar();
+	const attachments = await validar();
 	try {
 		return await query(c, draft.operacao, [
 			{
 				...draft.dados,
+				getAttachments: () => attachments,
 				virtual: draft.virtual,
 				especiais: draft.especiais,
 				de: c.email,
 				previa: draft.previa,
 				confirmar: true,
-				validar,
+				validar: async () => {
+					await validar();
+				},
 			},
 		]);
 	} finally {
@@ -165,11 +183,16 @@ export function decisions(
 				if (!live || !sameMailbox(tenant, ownerId, live, c, current.contas))
 					throw Error();
 				validate(live, draft);
+				return approvedFiles(
+					scopeFor(tenant, ownerId, c.id),
+					draft.filesInfo,
+					live,
+				);
 			};
 			await validar();
 			const cred = await credencial(c);
-			await validar();
-			await send(cred, draft);
+			const ready = { ...draft, attachments: await validar() };
+			await send(cred, ready);
 			await log(true);
 			return {};
 		} catch (e) {

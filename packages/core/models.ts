@@ -128,7 +128,16 @@ export function sameMailbox(
 		)
 	);
 }
+export type AttachmentInfo = {
+	id: string;
+	filename: string;
+	contentType: string;
+	size: number;
+	expires: number;
+	sha256: string;
+};
 export interface ImapProposal {
+	filesInfo?: AttachmentInfo[];
 	ownerId?: string;
 	virtual?: string;
 	id: string;
@@ -146,10 +155,12 @@ export interface ImapProposal {
 		para?: string;
 		assunto?: string;
 		texto?: string;
+		attachmentIds?: string[];
 	};
 	previa: import("./organization").OrganizationPreview;
 }
 export interface Draft {
+	filesInfo?: AttachmentInfo[];
 	ownerId?: string;
 	id: string;
 	agente: string;

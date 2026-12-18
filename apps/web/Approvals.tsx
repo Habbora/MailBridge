@@ -116,6 +116,12 @@ export function Approvals({
 					className="border-t border-slate-200 mt-4 pt-4 space-y-3 wrap-anywhere"
 					key={draft.id}
 				>
+					{draft.filesInfo?.map((f) => (
+						<p key={f.id}>
+							<bdi>{f.filename}</bdi> · {f.contentType} · {f.size} bytes{" "}
+							<small>SHA-256 {f.sha256}</small>
+						</p>
+					))}
 					<small>
 						{agentes.find((a) => a.id === draft.agente)?.nome} ·{" "}
 						{email(draft.conta)}
