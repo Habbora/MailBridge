@@ -47,6 +47,7 @@ export async function fixture(backend?: MailBackend, standalone = false) {
 		admin,
 		other,
 		enviados,
+		redis,
 		avisosConexao,
 		url,
 		monitor,

@@ -301,33 +301,46 @@ export function adminRoutes(
 				const proposalId = id.parse(body.id);
 				const attachmentId = id.parse(body.attachmentId);
 				const next = randomUUID();
-				await repo.change(tenant, (state, _, record) => {
-					const draft = state.fila.find((d) => d.id === proposalId);
-					if (
-						!draft ||
-						"operacao" in draft ||
-						!mine(draft) ||
-						!state.contas.some((c) => c.id === draft.conta && mine(c))
-					)
-						throw Error();
-					const agent = state.agentes.find(
-						(a) =>
-							a.id === draft.agente &&
-							mine(a) &&
-							a.contas.includes(draft.conta),
-					);
-					if (!agent) throw Error();
-					const ids = [
-						...(draft.filesInfo ?? []).map((f) => f.id),
-						attachmentId,
-					];
-					if (ids.length > 10 || new Set(ids).size !== ids.length)
-						throw Error();
-					draft.filesInfo = snapshot(
+				const state = await repo.read(tenant);
+				const draft = state.fila.find((d) => d.id === proposalId);
+				if (
+					!draft ||
+					"operacao" in draft ||
+					!mine(draft) ||
+					!state.contas.some((c) => c.id === draft.conta && mine(c))
+				)
+					throw Error();
+				const agent = state.agentes.find(
+					(a) =>
+						a.id === draft.agente && mine(a) && a.contas.includes(draft.conta),
+				);
+				if (!agent) throw Error();
+				const ids = [...(draft.filesInfo ?? []).map((f) => f.id), attachmentId];
+				if (ids.length > 10 || new Set(ids).size !== ids.length) throw Error();
+				const filesInfo = (
+					await snapshot(
+						repo.attachments,
 						scopeFor(tenant, ownerId, draft.conta),
 						ids,
 						agent,
-					).filesInfo;
+					)
+				).filesInfo;
+				await repo.change(tenant, (live, _, record) => {
+					const current = live.fila.find((d) => d.id === proposalId);
+					if (
+						!current ||
+						"operacao" in current ||
+						JSON.stringify(current) !== JSON.stringify(draft) ||
+						!live.contas.some((c) => c.id === current.conta && mine(c)) ||
+						!live.agentes.some(
+							(a) =>
+								a.id === agent.id &&
+								mine(a) &&
+								a.contas.includes(current.conta),
+						)
+					)
+						throw Error();
+					current.filesInfo = filesInfo;
 					record({
 						id: proposalId,
 						ownerId,
@@ -336,7 +349,7 @@ export function adminRoutes(
 						status: "superseded",
 						replacementId: next,
 					});
-					draft.id = next;
+					current.id = next;
 				});
 				return json({ id: next });
 			}

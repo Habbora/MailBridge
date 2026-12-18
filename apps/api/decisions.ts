@@ -12,9 +12,9 @@ import {
 } from "../../packages/core/models";
 import { OrganizationError } from "../../packages/core/organization";
 
-function approvedFiles(...args: Parameters<typeof resolveFiles>) {
+async function approvedFiles(...args: Parameters<typeof resolveFiles>) {
 	try {
-		return resolveFiles(...args);
+		return await resolveFiles(...args);
 	} catch {
 		throw new OrganizationError(
 			"Anexo expirado, alterado ou indisponível. Prepare uma nova proposta para aprovação.",
@@ -58,6 +58,7 @@ export async function applyImapChange(
 			throw Error();
 		validate(live, draft);
 		return approvedFiles(
+			repo.attachments,
 			scopeFor(tenant, ownerId, c.id),
 			draft.filesInfo,
 			live,
@@ -199,6 +200,7 @@ export function decisions(
 					throw Error();
 				validate(live, draft);
 				return approvedFiles(
+					repo.attachments,
 					scopeFor(tenant, ownerId, c.id),
 					draft.filesInfo,
 					live,

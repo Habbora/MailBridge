@@ -1,6 +1,9 @@
 import { test, expect } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { app } from "../../apps/api/service";
+import { repository } from "../../packages/db";
+import { drizzle } from "drizzle-orm/pglite";
 import { fixture } from "../fixture";
 import { organize } from "../../packages/core/organization";
 import { lerCaixa } from "../../packages/core/mail";
@@ -171,9 +174,29 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(
 			(await state()).fila.find((d) => d.id === updated.id).filesInfo,
 		).toEqual([extra]);
-		expect(
-			(await post("decidir", { id: pending.id, aprovar: true })).ok,
-		).toBeTrue();
+		// Recreate the API and vault with only the database and key shared.
+		const repo = repository(drizzle(f.pg) as any, f.key);
+		const { api } = app(
+			repo,
+			f.redis,
+			f.key,
+			async () => {
+				throw Error();
+			},
+			async (_, d) => {
+				f.enviados.push(d);
+			},
+		);
+		const decide = () =>
+			api.handle(
+				new Request("http://localhost/api/decidir", {
+					method: "POST",
+					headers: { Authorization: "Bearer " + f.admin },
+					body: JSON.stringify({ id: pending.id, aprovar: true }),
+				}),
+			);
+		expect((await decide()).ok).toBeTrue();
+		expect((await decide()).ok).toBeFalse();
 		for (let n = 0; n < 3; n++)
 			expect(JSON.stringify(await status(c, pending.id))).toContain("sent");
 		expect(

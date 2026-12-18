@@ -6,6 +6,7 @@ if (!process.env.REDIS_URL) throw Error("Configure REDIS_URL ou use o Compose");
 const secret = authSecret(process.env);
 if (secret) process.env.BETTER_AUTH_SECRET = secret;
 const { db, key } = await connect();
+await db.attachments.sweep();
 const redis = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 1 });
 await redis.ping();
 const { api, monitor, deliver } = app(db, redis, key);

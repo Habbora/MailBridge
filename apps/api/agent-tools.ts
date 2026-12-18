@@ -126,7 +126,12 @@ export function toolsFor(
 			})
 			.parse(dados);
 		const draft = {
-			...snapshot(scopeFor(tenant, ownerId, c.id), args.attachmentIds, agent),
+			...(await snapshot(
+				repo.attachments,
+				scopeFor(tenant, ownerId, c.id),
+				args.attachmentIds,
+				agent,
+			)),
 			id: randomUUID(),
 			ownerId,
 			agente: agent.id,
@@ -185,7 +190,12 @@ export function toolsFor(
 		]);
 		verifyPreview(dados, previa, virtual);
 		const proposal: ImapProposal = {
-			...snapshot(scopeFor(tenant, ownerId, c.id), dados.attachmentIds, agent),
+			...(await snapshot(
+				repo.attachments,
+				scopeFor(tenant, ownerId, c.id),
+				dados.attachmentIds,
+				agent,
+			)),
 			id: randomUUID(),
 			ownerId,
 			agente: agent.id,
@@ -348,6 +358,7 @@ export function toolsFor(
 		if (name === "baixar" && args.temporary) {
 			const file = await query(c, name, [...params.slice(0, 5), scope, true]);
 			return stage(
+				repo.attachments,
 				scopeFor(tenant, ownerId, c.id),
 				file.nome,
 				file.tipo,

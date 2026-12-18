@@ -1,3 +1,4 @@
+import { attachmentStore } from "./attachments";
 import { authStore } from "./auth";
 import { platformStore } from "./platform";
 import { panelUsers } from "./users";
@@ -409,16 +410,14 @@ export function repository(db: PostgresJsDatabase, key: string) {
 				await tx
 					.delete(receipts)
 					.where(lt(receipts.created, created - receiptTTL));
-				await tx
-					.insert(receipts)
-					.values(
-						outcomes.map((r) => ({
-							id: r.id,
-							tenant: id,
-							created,
-							payload: seal(r, id + ":receipt:" + r.id),
-						})),
-					);
+				await tx.insert(receipts).values(
+					outcomes.map((r) => ({
+						id: r.id,
+						tenant: id,
+						created,
+						payload: seal(r, id + ":receipt:" + r.id),
+					})),
+				);
 			}
 			await persist(tx, id, prev, state);
 			await platform.mailboxChanges(tx, id, prev.contas, state.contas);
@@ -567,6 +566,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	return {
 		schema,
+		attachments: attachmentStore(db, key),
 		proposalReceipt,
 		finishProposal,
 		connectionAttempts,

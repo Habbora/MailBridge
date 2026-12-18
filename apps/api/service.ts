@@ -146,6 +146,7 @@ export function app(
 			busy = false;
 		}
 	}
+	const bootId = crypto.randomUUID();
 	const api = new Elysia()
 		.onError(() => json({ erro: "Serviço temporariamente indisponível." }, 503))
 		.all(
@@ -185,7 +186,13 @@ export function app(
 					url.pathname === "/internal/agent" &&
 					req.method === "POST" &&
 					!origin;
-				if (url.pathname === "/healthz") return new Response("ok");
+				if (url.pathname === "/healthz" || url.pathname === "/api/healthz")
+					return new Response("ok", {
+						headers: {
+							"Cache-Control": "no-store",
+							"X-MailBridge-Instance": bootId,
+						},
+					});
 				if (url.pathname.startsWith("/internal/frontend/")) {
 					const access = frontendChecks.get(url.pathname);
 					if (!standalone || !access) return noContent(404);
@@ -338,7 +345,8 @@ export function app(
 								req.headers.get("x-filename") ?? "",
 							);
 							return json(
-								stage(
+								await stage(
+									repo.attachments,
 									scope,
 									name,
 									req.headers.get("content-type") ?? "application/octet-stream",
@@ -346,7 +354,8 @@ export function app(
 								),
 							);
 						}
-						const { content, info } = lookup(
+						const { content, info } = await lookup(
+							repo.attachments,
 							scope,
 							req.headers.get("x-attachment-id") ?? "",
 						);

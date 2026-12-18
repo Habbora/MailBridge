@@ -11,6 +11,13 @@ CREATE TABLE IF NOT EXISTS agents(
 CREATE TABLE IF NOT EXISTS drafts(
  id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id), payload text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS temporary_attachments(
+ id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ scope_hash text NOT NULL, expires bigint NOT NULL, size_bytes integer NOT NULL,
+ metadata text NOT NULL, payload text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS temporary_attachments_expiry ON temporary_attachments(expires);
+CREATE INDEX IF NOT EXISTS temporary_attachments_tenant ON temporary_attachments(tenant);
 CREATE TABLE IF NOT EXISTS proposal_receipts(
  id uuid PRIMARY KEY, tenant uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
  payload text NOT NULL, created bigint NOT NULL
