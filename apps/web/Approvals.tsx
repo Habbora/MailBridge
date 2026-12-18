@@ -139,6 +139,24 @@ export function Approvals({
 							<h2>{t("Para {email}", { email: draft.para })}</h2>
 							<b>{draft.assunto}</b>
 							<p className="whitespace-pre-wrap py-3">{draft.texto}</p>
+							<label className="block py-2">
+								{t("Anexar arquivo")}
+								<input
+									type="file"
+									disabled={busy}
+									className="block max-w-full py-2 file:cursor-pointer file:rounded file:bg-slate-100 file:p-2"
+									onChange={(e) => {
+										const file = e.currentTarget.files?.[0];
+										e.currentTarget.value = "";
+										if (file)
+											void run("anexar", {
+												id: draft.id,
+												conta: draft.conta,
+												file,
+											});
+									}}
+								/>
+							</label>
 							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 								<Button
 									disabled={busy}

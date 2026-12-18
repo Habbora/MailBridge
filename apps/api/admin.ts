@@ -1,3 +1,4 @@
+import { scopeFor, snapshot } from "./attachments";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
@@ -295,6 +296,41 @@ export function adminRoutes(
 				});
 				uso.invalidar(i);
 				return json({});
+			}
+			case "/anexar": {
+				const proposalId = id.parse(body.id);
+				const attachmentId = id.parse(body.attachmentId);
+				const next = randomUUID();
+				await repo.change(tenant, (state) => {
+					const draft = state.fila.find((d) => d.id === proposalId);
+					if (
+						!draft ||
+						"operacao" in draft ||
+						!mine(draft) ||
+						!state.contas.some((c) => c.id === draft.conta && mine(c))
+					)
+						throw Error();
+					const agent = state.agentes.find(
+						(a) =>
+							a.id === draft.agente &&
+							mine(a) &&
+							a.contas.includes(draft.conta),
+					);
+					if (!agent) throw Error();
+					const ids = [
+						...(draft.filesInfo ?? []).map((f) => f.id),
+						attachmentId,
+					];
+					if (ids.length > 10 || new Set(ids).size !== ids.length)
+						throw Error();
+					draft.filesInfo = snapshot(
+						scopeFor(tenant, ownerId, draft.conta),
+						ids,
+						agent,
+					).filesInfo;
+					draft.id = next;
+				});
+				return json({ id: next });
 			}
 			case "/decidir": {
 				const i = id.parse(body.id);

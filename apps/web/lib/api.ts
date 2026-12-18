@@ -9,6 +9,25 @@ export class ConnectionError extends Error {
 	}
 }
 export async function api(path: string, data: unknown = {}, token = "") {
+	if (path === "anexar") {
+		const { file, conta, id } = data as {
+			file: File;
+			conta: string;
+			id: string;
+		};
+		const upload = await fetch("/api/attachments/upload", {
+			method: "POST",
+			headers: {
+				"X-MailBridge": "panel",
+				"X-Mailbox": conta,
+				"X-Filename": encodeURIComponent(file.name),
+				"Content-Type": file.type || "application/octet-stream",
+			},
+			body: file,
+		});
+		if (!upload.ok) throw Error(t("Falha ao anexar arquivo."));
+		data = { id, attachmentId: (await upload.json()).id };
+	}
 	const response = await fetch("/api/" + path, {
 		method: "POST",
 		headers: {

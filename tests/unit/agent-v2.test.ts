@@ -150,6 +150,22 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 		expect(queue).toHaveLength(2);
 		const pending = queue.find((d) => d.conta === c);
 		expect(pending.filesInfo).toEqual([file]);
+		const other = queue.find((d) => d.conta === b);
+		expect(
+			(await post("anexar", { id: other.id, attachmentId: file.id })).ok,
+		).toBeFalse();
+		const extra = await (await fileRequest(b, undefined, pdf)).json();
+		const updated = await (
+			await post("anexar", { id: other.id, attachmentId: extra.id })
+		).json();
+		expect(updated.id).toBeString();
+		expect(updated.id).not.toBe(other.id);
+		expect(
+			(await post("decidir", { id: other.id, aprovar: true })).ok,
+		).toBeFalse();
+		expect(
+			(await state()).fila.find((d) => d.id === updated.id).filesInfo,
+		).toEqual([extra]);
 		expect(
 			(await post("decidir", { id: pending.id, aprovar: true })).ok,
 		).toBeTrue();
