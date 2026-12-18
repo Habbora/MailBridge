@@ -88,6 +88,9 @@ export async function mcp(
 			{
 				description,
 				_meta: {
+					...(operation === "importar_pdf"
+						? { "openai/fileParams": ["file"] }
+						: {}),
 					securitySchemes: [{ type: "oauth2", scopes: ["mailbridge"] }],
 				},
 				inputSchema: z.object(shape).strict(),

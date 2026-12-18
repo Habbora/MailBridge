@@ -67,6 +67,14 @@ O build do frontend recria o ZIP a partir dos manifestos, do ícone e da habilid
 
 No celular, use o navegador para acessar o painel, o menu, os formulários e a autorização OAuth. A OpenAI oferece o [cadastro de servidores personalizados](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) na versão web do ChatGPT.
 
+### PDF anexado à conversa
+
+Clientes compatíveis com [parâmetros de arquivo da OpenAI](https://developers.openai.com/plugins/reference) podem chamar `import_chat_pdf` com `account` e `file`. O cliente fornece `file_id` e `download_url`, além de `file_name` e `mime_type` quando disponíveis. A API aceita referências HTTPS em subdomínios de `oaiusercontent.com` sem redirecionamentos. Não cole links privados na conversa.
+
+Se o cliente tiver acesso local ao arquivo, chame `prepare_pdf_upload` com `account`, `filename` e `sha256` em hexadecimal minúsculo. Use o token de uso único em até 120 segundos para fazer `POST /api/attachments/upload` com `Authorization: Upload <token>`, `Content-Type: application/pdf` e os bytes no corpo. Use apenas a origem HTTPS configurada do MailBridge, sem redirecionamentos. Não registre o token.
+
+Ambos os caminhos devolvem metadados e um ID associado ao agente, titular e caixa. Confira o SHA-256 e use o ID em `attachmentIds` na operação solicitada. A importação não envia mensagens. A validação de cabeçalho e fim do PDF não substitui análise de segurança.
+
 ### Acompanhamento de propostas SMTP
 
 Para acompanhar um envio ou resposta, chame `get_proposal_status` com `account` e o `id` retornado por `propose_email` ou `propose_reply`. Use o mesmo agente e a mesma caixa. A consulta é somente leitura. O painel envia a mensagem ao aprovar. Nunca chame `send_email` ou `reply_to_email` para completar uma proposta.

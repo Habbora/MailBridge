@@ -25,6 +25,8 @@ const labels: Record<string, [string, string, string]> = {
 	read_message: ["Leitura", "Read", "Lectura"],
 	list_attachments: ["Anexos", "Attachments", "Adjuntos"],
 	download_attachment: ["Anexos", "Attachments", "Adjuntos"],
+	import_chat_pdf: ["Anexos", "Attachments", "Adjuntos"],
+	prepare_pdf_upload: ["Anexos", "Attachments", "Adjuntos"],
 	get_proposal_status: [
 		"Propostas de envio",
 		"Email proposals",
@@ -106,6 +108,14 @@ const descriptions: Record<string, [string, string]> = {
 	edit_draft: [
 		"Propõe salvar nova versão sem enviar. Informe a lixeira autorizada em destination para a versão anterior.",
 		"Propone guardar una nueva versión sin enviarla. Indica en destination la papelera autorizada para la versión anterior.",
+	],
+	import_chat_pdf: [
+		"Importa o PDF do chat por 30 minutos sem enviar e-mail.",
+		"Importa el PDF del chat durante 30 minutos sin enviar correo.",
+	],
+	prepare_pdf_upload: [
+		"Autoriza um upload local de PDF por dois minutos.",
+		"Autoriza una carga local de PDF durante dos minutos.",
 	],
 	get_proposal_status: [
 		"Consulta o estado da proposta. A aprovação já envia o e-mail. Não reenvie.",

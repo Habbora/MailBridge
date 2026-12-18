@@ -39,7 +39,7 @@ const full = {
 
 test("MCP com 3 caixas, escopos individuais e envio direto separado das propostas", async () => {
 	const previous = process.env.PROPOSTAS_POR_MINUTO;
-	process.env.PROPOSTAS_POR_MINUTO = "10";
+	process.env.PROPOSTAS_POR_MINUTO = "16";
 	const f = await fixture();
 	const client = new Client({ name: "teste", version: "2" });
 	try {
@@ -83,7 +83,7 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 				requestInit: { headers: { Authorization: "Bearer " + chave } },
 			}),
 		);
-		expect((await client.listTools()).tools).toHaveLength(23);
+		expect((await client.listTools()).tools).toHaveLength(25);
 		const call = (name: string, args = {}) =>
 			client.callTool({ name, arguments: args });
 		const data = JSON.stringify(await call("list_accounts"));
@@ -160,7 +160,39 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 				})
 			).isError,
 		).toBeTrue();
-		const direct = await (await fileRequest(b, undefined, pdf)).json();
+		const importer = (await client.listTools()).tools.find(
+			(t) => t.name === "import_chat_pdf",
+		);
+		expect(importer?._meta?.["openai/fileParams"]).toEqual(["file"]);
+		const sha256 = new Bun.CryptoHasher("sha256").update(pdf).digest("hex");
+		const uploadArgs = { filename: "teste.pdf", sha256 };
+		expect(
+			(await call("prepare_pdf_upload", { account: a, ...uploadArgs })).isError,
+		).toBeTrue();
+		const prepare = async () =>
+			JSON.parse(
+				(
+					(await call("prepare_pdf_upload", { account: b, ...uploadArgs }))
+						.content as any
+				)[0].text,
+			).token;
+		const upload = (token: string, body: Buffer) =>
+			fetch(new URL("/api/attachments/upload", f.url), {
+				method: "POST",
+				headers: {
+					Authorization: "Upload " + token,
+					"Content-Type": "application/pdf",
+				},
+				body: new Uint8Array(body),
+			});
+		const wrong = await prepare();
+		expect(
+			(await upload(wrong, Buffer.concat([pdf, Buffer.from("x")]))).ok,
+		).toBeFalse();
+		const ticket = await prepare();
+		const direct = await (await upload(ticket, pdf)).json();
+		expect(direct.sha256).toBe(sha256);
+		expect((await upload(ticket, pdf)).ok).toBeFalse();
 		expect(f.enviados.length).toBe(0);
 		expect(
 			(

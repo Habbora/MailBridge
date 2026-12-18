@@ -1,3 +1,4 @@
+import { pdfUploads } from "./chat-pdf";
 import { lookup, stage, scopeFor } from "./attachments";
 import { manager } from "./manager";
 import { platformService } from "./platform";
@@ -51,6 +52,7 @@ export function app(
 	send: Sender = enviar,
 	standalone = process.env.MAILBRIDGE_MODE === "api",
 ) {
+	const uploads = pdfUploads(repo, redis, key);
 	const oauth = fluxo();
 	const chat = mcpOAuth(redis, repo);
 	const sessions = new Map<string, ReturnType<typeof session>>();
@@ -239,6 +241,13 @@ export function app(
 							req.headers.get("accept-language") ?? undefined,
 						);
 					const auth = req.headers.get("authorization") ?? "";
+					if (
+						req.method === "POST" &&
+						url.pathname === "/api/attachments/upload" &&
+						auth.startsWith("Upload ")
+					) {
+						return json(await uploads.receive(req, auth.slice(7)));
+					}
 					const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
 					const negar = async () => {
 						await common.consumir(
@@ -268,7 +277,7 @@ export function app(
 							agent,
 							{ repo, tenant, uso },
 							query,
-							{ credencial, send, manager: registration },
+							{ credencial, send, manager: registration, uploads },
 						);
 						const body = internal ? await req.json() : null;
 						if (internal && body?.name !== undefined)

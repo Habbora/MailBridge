@@ -14,6 +14,7 @@ const files = pgTable("temporary_attachments", {
 	payload: text().notNull(),
 });
 type Metadata = {
+	agentId?: string;
 	info: AttachmentInfo;
 	source?: { agent: string; pasta: string; virtual?: string };
 };

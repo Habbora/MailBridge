@@ -1,3 +1,4 @@
+import { chatPdf, type pdfUploads } from "./chat-pdf";
 import { resolveFiles, stage, snapshot, scopeFor } from "./attachments";
 import { randomUUID } from "node:crypto";
 import {
@@ -78,6 +79,7 @@ export function toolsFor(
 	extras?: {
 		credencial: ReturnType<typeof mailboxes>["credencial"];
 		send: Sender;
+		uploads?: ReturnType<typeof pdfUploads>;
 		manager: ReturnType<typeof import("./manager").manager>;
 	},
 ) {
@@ -312,6 +314,29 @@ export function toolsFor(
 			? { virtual, especiais: agent.especiais?.[c.id] }
 			: undefined;
 		if (isChange(name)) return changeMessages(name, args, c, automatic);
+		if (name === "importar_pdf") {
+			const { filename, content } = await chatPdf(args.file);
+			return stage(
+				repo.attachments,
+				scopeFor(tenant, ownerId, c.id),
+				filename,
+				"application/pdf",
+				content,
+				undefined,
+				agent.id,
+			);
+		}
+		if (name === "preparar_pdf") {
+			if (!extras?.uploads) throw Error();
+			return extras.uploads.prepare({
+				tenant,
+				ownerId,
+				agentId: agent.id,
+				account: c.id,
+				filename: args.filename,
+				sha256: args.sha256,
+			});
+		}
 		if (name === "estado_proposta") {
 			const pending = (await repo.read(tenant)).fila.find(
 				(d) => d.id === args.id,

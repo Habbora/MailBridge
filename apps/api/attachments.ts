@@ -15,6 +15,7 @@ export async function stage(
 	contentType: string,
 	content: Buffer,
 	source?: Source,
+	agentId?: string,
 ) {
 	if (
 		!filename ||
@@ -34,7 +35,7 @@ export async function stage(
 		sha256: digest(content),
 		expires: Date.now() + 1800000,
 	};
-	await store.put(scope, { info, source }, content);
+	await store.put(scope, { info, source, agentId }, content);
 	return { ...info };
 }
 async function metadata(
@@ -45,6 +46,7 @@ async function metadata(
 ) {
 	const f = await store.metadata(scope, id);
 	if (f.info.id !== id || f.info.expires <= Date.now()) throw Error();
+	if (agent && f.agentId && agent.id !== f.agentId) throw Error();
 	if (agent && f.source) {
 		const conta = JSON.parse(scope)[2];
 		if (

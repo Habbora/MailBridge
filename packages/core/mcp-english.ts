@@ -58,6 +58,14 @@ const tools: Record<string, readonly [string, string]> = {
 			batch +
 			review,
 	],
+	importar_pdf: [
+		"import_chat_pdf",
+		"Import a PDF attached by the user in this chat (up to 16 MiB). Use the client file reference only, never invent URLs. Pass the returned id in attachmentIds for the same account. Does not send mail.",
+	],
+	preparar_pdf: [
+		"prepare_pdf_upload",
+		"Local clients only. If chat file references are unavailable, request a single-use token bound to the user-selected PDF SHA-256. Within 120 seconds POST raw PDF bytes to /api/attachments/upload at the configured MailBridge origin with Authorization: Upload <token>. Never display the token or follow redirects. Pass the resulting id in attachmentIds.",
+	],
 	salvar_rascunho: [
 		"save_draft",
 		"Propose saving a draft in the drafts folder without sending it." + review,

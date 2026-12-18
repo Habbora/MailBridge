@@ -180,6 +180,36 @@ export function catalog(p: Permissions) {
 			);
 		}
 	}
+	if (p.enviar || p.autoEnviar || p.rascunhos) {
+		add(
+			"importar_pdf",
+			"Importa o PDF anexado no chat e devolve um ID temporário.",
+			{
+				...box,
+				file: z.strictObject({
+					download_url: z.string().min(1).max(16384),
+					file_id: z.string().min(1).max(512),
+					file_name: z.string().min(1).max(180).optional(),
+					mime_type: z.string().max(120).optional(),
+				}),
+			},
+			false,
+		);
+		add(
+			"preparar_pdf",
+			"Autoriza upload binário único de um PDF local pelo cliente.",
+			{
+				...box,
+				filename: z
+					.string()
+					.min(1)
+					.max(180)
+					.regex(/\.pdf$/i),
+				sha256: z.string().regex(/^[a-f0-9]{64}$/),
+			},
+			false,
+		);
+	}
 	if (p.rascunhos) {
 		const draft = { ...exact, ...recipient, texto, attachmentIds };
 		add(
