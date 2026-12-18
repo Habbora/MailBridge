@@ -147,6 +147,8 @@ A migração de `audit` acrescenta a coluna `owner_id` e um índice. O históric
 
 O espaço Principal aceita várias caixas da Umbler, UOL, Google, Microsoft e outros provedores. Use Contas para conectar e filtrar por e-mail ou servidor. Em Agentes, marque uma ou várias caixas. Escolha separadamente as ações e pastas permitidas em cada caixa. Um único token pode ter controle total na caixa comercial e somente leitura na pessoal.
 
+Ao gerar um token ou autorizar por OAuth, abra **Pastas** na caixa desejada e marque **Selecionar todas as pastas**. Desmarque as exceções antes de confirmar. A autorização guarda os caminhos escolhidos naquele momento, sem incluir automaticamente pastas futuras. Se a lista ultrapassar 100 pastas, escolha até 100 individualmente.
+
 Para criar outro espaço administrativo isolado, execute no terminal privado:
 
 ```sh

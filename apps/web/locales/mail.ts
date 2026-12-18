@@ -122,6 +122,10 @@ export const en: Record<string, string> = {
 	Sinalizadas: "Flagged",
 	Entrada: "Inbox",
 	"Pastas de {email}": "Folders for {email}",
+	"Selecionar todas as pastas": "Select all folders",
+	"{count} pastas selecionadas": "{count} folders selected",
+	"Selecione até {limit} pastas por caixa.":
+		"Select up to {limit} folders per mailbox.",
 	"Nenhuma pasta selecionada": "No folders selected",
 	"Autorize apenas as pastas necessárias. Para mover mensagens, inclua a origem e o destino.":
 		"Allow access only to the folders you need. To move messages, include both the source and destination folders.",
@@ -308,6 +312,10 @@ export const es: Record<string, string> = {
 	Sinalizadas: "Destacados",
 	Entrada: "Bandeja de entrada",
 	"Pastas de {email}": "Carpetas de {email}",
+	"Selecionar todas as pastas": "Seleccionar todas las carpetas",
+	"{count} pastas selecionadas": "{count} carpetas seleccionadas",
+	"Selecione até {limit} pastas por caixa.":
+		"Selecciona hasta {limit} carpetas por buzón.",
 	"Nenhuma pasta selecionada": "Ninguna carpeta seleccionada",
 	"Autorize apenas as pastas necessárias. Para mover mensagens, inclua a origem e o destino.":
 		"Autoriza solo las carpetas necesarias. Para mover mensajes, incluye las carpetas de origen y destino.",

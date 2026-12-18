@@ -69,11 +69,15 @@ export function setLanguage(next: Locale) {
 	const target = new URL(location.href);
 	try {
 		localStorage.setItem(storage, next);
-		target.searchParams.delete("lang");
+		if (target.searchParams.has("lang")) target.searchParams.delete("lang");
 	} catch {
 		target.searchParams.set("lang", next);
 	}
-	location.replace(target.href);
+	// Navigating to the same URL with a fragment only scrolls to the anchor.
+	// Keep fragments (including private codes) and re-initialize translations.
+	if (target.href !== location.href)
+		history.replaceState(history.state, "", target);
+	location.reload();
 }
 export function translate(
 	language: Locale,

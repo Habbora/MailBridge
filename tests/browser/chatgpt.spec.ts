@@ -53,10 +53,23 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await expect(page.getByLabel("Usar lixeira virtual")).toBeChecked();
 		await page.getByLabel("Usar lixeira virtual").uncheck();
 		await page.getByText("Pastas de teste@example.com").click();
-		await page.getByLabel("Arquivo", { exact: true }).check();
-		await page.getByLabel("Drafts", { exact: true }).check();
-		await page.getByLabel("Trash", { exact: true }).check();
+		const paths = ["INBOX", "Arquivo", "Privado", "Drafts", "Trash"];
+		const all = page.getByRole("checkbox", {
+			name: "Selecionar todas as pastas",
+			exact: true,
+		});
+		await expect(page.getByLabel("INBOX")).toBeChecked();
 		await expect(page.getByLabel("Privado")).not.toBeChecked();
+		await expect(all).toBeChecked({ indeterminate: true });
+		await all.check();
+		for (const path of paths)
+			await expect(page.getByLabel(path, { exact: true })).toBeChecked();
+		await all.uncheck();
+		for (const path of paths)
+			await expect(page.getByLabel(path, { exact: true })).not.toBeChecked();
+		await expect(all).toHaveJSProperty("indeterminate", false);
+		await all.check();
+		await expect(page.getByLabel("Ler corpo das mensagens")).not.toBeChecked();
 		await page.getByLabel("Criar pastas e mover mensagens").check();
 		await page.getByLabel("Salvar rascunhos sem enviar").check();
 		const draftFolder = page.getByRole("combobox", { name: /Rascunhos/i });
@@ -75,7 +88,7 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await page.getByText("Autorizar ChatGPT").click();
 		const data = (await request).postDataJSON();
 		expect(data.pastas).toEqual({
-			[data.contas[0]]: ["INBOX", "Arquivo", "Drafts", "Trash"],
+			[data.contas[0]]: paths,
 		});
 		expect(data.especiais).toEqual({
 			[data.contas[0]]: { rascunhos: "Drafts", lixeira: "Trash" },

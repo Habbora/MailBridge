@@ -109,6 +109,14 @@ test("o build separa os arquivos do painel por sessão, perfil e rota", async ({
 		const ticket = "b".repeat(64);
 		await page.goto(address("/app/conectar#" + ticket));
 		await expect(page).toHaveURL(address("/app?next=conectar#" + ticket));
+		const language = page.getByRole("combobox", {
+			name: /^(Idioma|Language)$/,
+		});
+		for (const lang of ["en", "pt-BR"]) {
+			await language.selectOption(lang);
+			await expect(page.locator("html")).toHaveAttribute("lang", lang);
+			await expect(page).toHaveURL(address("/app?next=conectar#" + ticket));
+		}
 		const preview = page.waitForRequest(address("/api/gerenciador/previa"));
 		await logIn();
 		expect((await preview).postDataJSON()).toEqual({ codigo: ticket });

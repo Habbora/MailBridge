@@ -8,6 +8,8 @@ import type { Controls } from "./useDashboard";
 
 type Folder = { pasta: string; usoEspecial?: string };
 type FolderList = { pastas: Folder[] };
+const maxFolders = 100;
+const reserved = (path: string) => /MBVault-/i.test(path.normalize("NFKC"));
 const folderKey = (conta: string) => ["pastas", conta] as const;
 const roles = [
 	{ key: "rascunhos", flag: "\\drafts", label: t("Rascunhos") },
@@ -108,11 +110,16 @@ export function FolderAccess({
 	}, [agent, roleKey, requested, assigned]);
 	const available = new Map<string, string | undefined>([["INBOX", undefined]]);
 	for (const f of folders.data?.pastas ?? [])
-		if (!/MBVault-/i.test(f.pasta)) available.set(f.pasta, f.usoEspecial);
+		if (!reserved(f.pasta)) available.set(f.pasta, f.usoEspecial);
 	for (const value of selected)
 		if (!available.has(value)) available.set(value, undefined);
+	const allSelected = selected.length === available.size;
+	const overLimit = available.size > maxFolders;
 	const valid =
-		name.trim() && !/[\x00-\x1f\x7f*%]/.test(name) && !selected.includes(name);
+		name.trim() &&
+		!/[\x00-\x1f\x7f*%]/.test(name) &&
+		!reserved(name) &&
+		!selected.includes(name);
 	return (
 		<details
 			className="min-w-0 rounded-xl border border-slate-200 p-3 wrap-anywhere"
@@ -121,7 +128,9 @@ export function FolderAccess({
 			<summary className="cursor-pointer font-medium">
 				{t("Pastas de {email}", { email })}
 				<span className="mt-1 block text-xs font-normal text-teal-800">
-					{selected.join(", ") || t("Nenhuma pasta selecionada")}
+					{selected.length > 3
+						? t("{count} pastas selecionadas", { count: selected.length })
+						: selected.join(", ") || t("Nenhuma pasta selecionada")}
 					<FolderRoleSummary assigned={assigned} />
 				</span>
 			</summary>
@@ -139,13 +148,50 @@ export function FolderAccess({
 						)}
 					</p>
 				)}
-				<div className="max-h-56 overflow-y-auto space-y-2">
+				{folders.isSuccess && (
+					<>
+						<label className="check rounded-lg bg-teal-50 p-2">
+							<input
+								type="checkbox"
+								checked={allSelected}
+								ref={(input) => {
+									if (input)
+										input.indeterminate = selected.length > 0 && !allSelected;
+								}}
+								disabled={overLimit || folders.isFetching}
+								onChange={(e) =>
+									agent.setValue(
+										key,
+										e.target.checked ? [...available.keys()] : [],
+									)
+								}
+							/>
+							<strong>{t("Selecionar todas as pastas")}</strong>
+							<span
+								aria-hidden="true"
+								className="ml-auto shrink-0 text-xs tabular-nums text-teal-800"
+							>
+								{selected.length}/{available.size}
+							</span>
+						</label>
+						{overLimit && (
+							<small>
+								{t("Selecione até {limit} pastas por caixa.", {
+									limit: maxFolders,
+								})}
+							</small>
+						)}
+					</>
+				)}
+				<div className="max-h-64 overflow-y-auto space-y-2">
 					{[...available].map(([path, use]) => (
 						<label className="check" key={path}>
 							<input
 								type="checkbox"
 								checked={selected.includes(path)}
-								disabled={!selected.includes(path) && selected.length >= 100}
+								disabled={
+									!selected.includes(path) && selected.length >= maxFolders
+								}
 								onChange={(e) =>
 									agent.setValue(
 										key,
@@ -222,7 +268,7 @@ export function FolderAccess({
 				<Button
 					type="button"
 					variant="outline"
-					disabled={!valid || selected.length >= 100}
+					disabled={!valid || selected.length >= maxFolders}
 					onClick={() => {
 						agent.setValue(key, [...selected, name]);
 						setName("");

@@ -25,11 +25,14 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 			(await lines[Symbol.asyncIterator]().next()).value!,
 		);
 		const email = "caixa@example.com";
-		const mailbox = await page.request.post(url + "api/conta", {
-			headers: { Authorization: "Bearer " + admin },
-			data: { email, host: "imap.example.com", senha: "teste" },
-		});
-		expect(mailbox.ok()).toBe(true);
+		const second = "outra@example.com";
+		for (const address of [email, second]) {
+			const mailbox = await page.request.post(url + "api/conta", {
+				headers: { Authorization: "Bearer " + admin },
+				data: { email: address, host: "imap.example.com", senha: "teste" },
+			});
+			expect(mailbox.ok()).toBe(true);
+		}
 		const button = (name: string) =>
 			page.getByRole("button", { name, exact: true });
 		const checkWidth = async () => {
@@ -45,11 +48,50 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		await button("Agentes").tap();
 		await page.getByLabel("Nome do agente").fill("Organizador");
 		await page.getByLabel(email, { exact: true }).tap();
+		await page.getByLabel(second, { exact: true }).tap();
 		await page.getByText("Pastas de " + email).tap();
-		await expect(page.getByLabel("INBOX")).toBeChecked();
-		await page.getByLabel("Arquivo", { exact: true }).tap();
-		await expect(page.getByLabel("Privado")).not.toBeChecked();
-		await page.getByLabel("Criar pastas e mover mensagens").tap();
+		const firstBox = page
+			.locator("section")
+			.filter({ hasText: "Pastas de " + email });
+		await expect(firstBox.getByLabel("INBOX")).toBeChecked();
+		const all = firstBox.getByRole("checkbox", {
+			name: "Selecionar todas as pastas",
+		});
+		await all.tap();
+		await expect(all).toBeChecked();
+		await expect(firstBox.getByLabel("Arquivo", { exact: true })).toBeChecked();
+		for (const path of ["Privado", "Drafts", "Trash"])
+			await firstBox.getByLabel(path, { exact: true }).tap();
+		await expect(all).toBeChecked({ indeterminate: true });
+		await expect(firstBox.getByLabel("Privado")).not.toBeChecked();
+		await firstBox.getByLabel("Criar pastas e mover mensagens").tap();
+		// A second mailbox exceeds the per-account limit. Never silently truncate it.
+		await page.route(
+			url + "api/pastas",
+			(route) =>
+				route.fulfill({
+					json: {
+						pastas: Array.from({ length: 100 }, (_, i) => ({
+							pasta: "Arquivo/" + i,
+						})),
+					},
+				}),
+			{ times: 1 },
+		);
+		await page.getByText("Pastas de " + second).tap();
+		const secondBox = page
+			.locator("details")
+			.filter({ hasText: "Pastas de " + second });
+		await expect(
+			secondBox.getByRole("checkbox", { name: "Selecionar todas as pastas" }),
+		).toBeDisabled();
+		await expect(
+			secondBox.getByText("Selecione até 100 pastas por caixa."),
+		).toBeVisible();
+		await expect(secondBox.getByLabel("INBOX")).toBeChecked();
+		await expect(
+			secondBox.getByLabel("Arquivo/0", { exact: true }),
+		).not.toBeChecked();
 		await checkWidth();
 		await button("Gerar token MCP").tap();
 		const key = await page
@@ -68,7 +110,16 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 			expect(part?.type).toBe("text");
 			return JSON.parse(part.text);
 		}
-		const [{ id: account }] = await call("list_accounts");
+		const accounts = await call("list_accounts");
+		const { id: account } = accounts.find(
+			(item: { email: string }) => item.email === email,
+		);
+		const other = accounts.find(
+			(item: { email: string }) => item.email === second,
+		);
+		expect((await call("list_folders", { account: other.id })).folders).toEqual(
+			[{ folder: "INBOX" }],
+		);
 		expect((await call("list_folders", { account })).folders).toEqual([
 			{ folder: "INBOX" },
 			{ folder: "Arquivo" },
