@@ -116,6 +116,7 @@ export function checkAccess(
 		name === "listar_pastas" ||
 		name === "importar_pdf" ||
 		name === "preparar_pdf" ||
+		name === "listar_envios" ||
 		name === "estado_proposta" ||
 		name === "propor_envio" ||
 		name === "enviar_email"

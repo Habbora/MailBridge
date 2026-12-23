@@ -1,6 +1,6 @@
 # MailBridge
 
-## MailBridge e plugin 2.2.0
+## MailBridge e plugin 2.4.0
 
 Converse com o agente no idioma de sua preferência. O painel oferece português do Brasil, inglês e espanhol. Em todas as conexões, o MCP usa nomes de ferramentas, argumentos, campos de resposta e mensagens de protocolo em inglês. Endereços, assuntos, textos, nomes de arquivos e caminhos de pasta mantêm os valores originais.
 
@@ -32,7 +32,7 @@ Configure `PUBLIC_ORIGIN` com o domínio HTTPS estável e `BETTER_AUTH_SECRET` c
 - [API do painel](https://mailbridge.habbora.com.br/docs/api)
 - [Guia para agentes](https://mailbridge.habbora.com.br/llms.txt) e [esquemas JSON](https://mailbridge.habbora.com.br/docs/tools.json)
 
-O build do frontend gera os arquivos públicos a partir de `apps/web/docs`, `packages/core/tools.ts` e `packages/core/mcp-english.ts`. O catálogo público documenta as 22 ferramentas. Consulte `tools/list` para saber quais delas estão disponíveis para sua autorização.
+O build do frontend gera os arquivos públicos a partir de `apps/web/docs`, `packages/core/tools.ts` e `packages/core/mcp-english.ts`. O catálogo público documenta todas as ferramentas. Consulte `tools/list` para saber quais delas estão disponíveis para sua autorização.
 
 O MailBridge é distribuído sob a [licença Apache 2.0](LICENSE).
 
@@ -75,6 +75,32 @@ Se o cliente tiver acesso local ao arquivo, chame `prepare_pdf_upload` com `acco
 
 Ambos os caminhos devolvem metadados e um ID associado ao agente, titular e caixa. Confira o SHA-256 e use o ID em `attachmentIds` na operação solicitada. A importação não envia mensagens. A validação de cabeçalho e fim do PDF não substitui análise de segurança.
 
+### Histórico de envios e cópia no webmail
+
+Em **Atividade → Histórico de envios**, pesquise por remetente, destinatário, assunto ou agente. O painel mostra até 500 tentativas de envio por titular, incluindo respostas e envios aprovados. Propostas pendentes, recusas e avisos de conexão ficam fora dessa lista. O histórico usa registros criptografados, sem corpo ou anexos. A API retorna a lista em `envios` ao consultar `/api/estado` com `{"screen":"history"}`.
+
+Depois do aceite SMTP, o MailBridge procura a mensagem pelo `Message-ID` na pasta IMAP de enviados. Usa a marcação `\Sent` do servidor ou um nome reconhecido e inequívoco, como `Sent Items` ou `Enviados`. Quando necessário, grava uma cópia lida com o mesmo texto, anexos, referências e identificador. A cópia criada pelo MailBridge omite a imagem de rastreamento e o pedido de leitura. Não cria pastas. Para os servidores SMTP do [Gmail](https://support.google.com/mail/answer/78892) e do [Exchange Online](https://learn.microsoft.com/en-us/troubleshoot/exchange/send-emails/smtp-submission-improvements), verifica a cópia que o próprio provedor costuma salvar.
+
+O campo `sentCopy` em `send_email`, `reply_to_email`, na aprovação e em `get_proposal_status` descreve a cópia. O valor `saved` indica gravação confirmada, `existing` indica que a mensagem já estava na pasta e `unconfirmed` indica que não foi possível confirmar o arquivamento. Confira o webmail nesse caso. **Não reenvie para tentar recuperar uma cópia.** O aceite SMTP não garante a entrega ao destinatário.
+
+Envios anteriores ainda identificáveis na auditoria aparecem com os dados disponíveis na época. A atualização não recria mensagens antigas no webmail nem recupera destinatários e assuntos que não foram registrados.
+
+### Entrega, abertura e resposta
+
+Em **Atividade → Histórico de envios**, abra a **Linha do tempo** de um envio. O painel separa o aceite ou a recusa pelo SMTP, a cópia no webmail, as notificações do provedor e as respostas. Uma desconexão pode deixar o envio sem confirmação. A ausência de uma notificação de falha não confirma entrega.
+
+Nos novos envios, o MailBridge solicita avisos de entrega, atraso e falha quando o servidor anuncia suporte a DSN. A cada cinco minutos, o monitor verifica a INBOX em modo somente leitura. Analisa até 250 mensagens por rodada, começando pelos últimos 250 números de UID na primeira consulta e após troca de UIDVALIDITY. Relaciona avisos estruturados ao destinatário e ao identificador da mensagem ou do envelope. Uma resposta precisa vir do endereço de destino e referenciar a mensagem. Respostas automáticas identificáveis são ignoradas. Filtros do provedor, encaminhamentos, mensagens movidas ou apagadas e avisos sem identificadores podem impedir a detecção.
+
+**Acompanhar aberturas** começa desligado. O titular pode ativar a opção em **Contas** para cada caixa com SMTP ou usar `POST /api/rastreamento` com `{"conta":"<id da caixa>","ativo":true}`. Os próximos envios pedirão confirmação de exibição (MDN). Com `PUBLIC_ORIGIN` configurada em HTTPS, eles também terão uma versão HTML gerada a partir do texto escapado, com uma imagem de 1 pixel. Sem essa origem, só o pedido de confirmação será incluído. Ao desligar a opção, o MailBridge preserva sinais anteriores e deixa de registrar novas aberturas dos envios antigos, inclusive após reativação.
+
+A imagem pode ser bloqueada ou carregada automaticamente por filtros e clientes de e-mail, inclusive em cópias arquivadas pelo provedor. **Um sinal de abertura não comprova leitura.** A aplicação registra o horário do primeiro sinal de cada tipo, sem guardar IP ou navegador do leitor. A rota pública `/api/open/` usa um identificador aleatório por envio. Preserve o host público ao encaminhar essa rota à API, sem cache ou registro da URL nos logs do proxy.
+
+O agente pode usar `list_sent_emails` para consultar os envios da própria autorização, dentro das permissões atuais. Passe `account` e, opcionalmente, `id` de envio ou proposta aprovada, `to`, `since` inclusivo, `before` exclusivo, `status` ou `replied`. Use data e hora ISO com fuso para consultar um dia local. Datas sem horário usam UTC. A consulta retorna 30 itens por padrão, até 100 com `limit`. Repita os filtros com `cursor` igual a `nextCursor` até receber `null`.
+
+- Para “quais envios de ontem ainda não tiveram resposta?”, use os limites do dia e `replied: false`. Separe os envios incertos e as falhas.
+- Para “quais tiveram problemas?”, consulte `status: "failed"` e `status: "delayed"`. Em `failed`, confira `smtp` e `timeline` para distinguir uma recusa imediata (`rejected`) de uma devolução após o aceite.
+- Para “quais têm sinal de abertura?”, use `status: "opened"`. A linha do tempo distingue imagem carregada (`opened`) de recibo de exibição (`displayed`). A resposta aparece como `replied` mesmo sem rastreamento de abertura.
+
 ### Acompanhamento de propostas SMTP
 
 Para acompanhar um envio ou resposta, chame `get_proposal_status` com `account` e o `id` retornado por `propose_email` ou `propose_reply`. Use o mesmo agente e a mesma caixa. A consulta é somente leitura. O painel envia a mensagem ao aprovar. Nunca chame `send_email` ou `reply_to_email` para completar uma proposta.
@@ -82,7 +108,7 @@ Para acompanhar um envio ou resposta, chame `get_proposal_status` com `account` 
 - `pending` aguarda decisão e `sending` indica processamento. Consulte novamente com intervalo de pelo menos 15 segundos e limite o número de tentativas.
 - `sent` confirma aceitação pelo servidor SMTP. A entrega na caixa de destino exige verificação separada.
 - `superseded` indica que a proposta mudou. Acompanhe `replacementId` e aguarde a aprovação da nova versão.
-- `rejected`, `expired` e `failed` indicam recusa, expiração de anexo ou falha antes da tentativa de envio.
+- `rejected` indica recusa pelo titular, `expired` indica expiração de anexo e `failed` indica falha antes do envio ou recusa explícita pelo servidor SMTP.
 - `unknown` indica resultado SMTP incerto ou processamento sem confirmação após cinco minutos. Confira manualmente antes de qualquer nova tentativa. Erro de consulta também não autoriza reenvio.
 
 O resultado criptografado fica disponível por 30 dias após a decisão. O sistema remove registros vencidos ao registrar outra decisão. Propostas encerradas antes da implantação não possuem recibo.
@@ -172,6 +198,8 @@ A API seleciona o titular a partir da sessão. As permissões do agente e o prop
 
 A migração de `audit` acrescenta a coluna `owner_id` e um índice. O histórico mostra até 500 eventos do próprio titular. Atribuições usam identificadores de espaço, usuário, caixa e agente conforme a operação. A troca de e-mail não transfere o histórico. Eventos anteriores sem titular verificável permanecem cifrados e ficam fora do painel. Não recupere o proprietário a partir do endereço atual. Faça backup antes de atualizar. A versão anterior da API não interpreta os novos eventos, então uma reversão deve preservar o novo leitor e suas verificações de titularidade.
 
+A coluna `is_send` reserva os 500 registros de envio mais recentes por titular, mesmo que as consultas já os tenham deslocado das últimas 500 operações. A atualização do esquema é automática ao iniciar a API. Os eventos antigos continuam sujeitos ao limite geral de operações.
+
 ### Várias caixas e administradores
 
 O espaço Principal aceita várias caixas da Umbler, UOL, Google, Microsoft e outros provedores. Use Contas para conectar e filtrar por e-mail ou servidor. Em Agentes, marque uma ou várias caixas. Escolha separadamente as ações e pastas permitidas em cada caixa. Um único token pode ter controle total na caixa comercial e somente leitura na pessoal.
@@ -208,7 +236,7 @@ Como o cadastro é público, as conexões IMAP e SMTP, inclusive o monitor de ca
 | Workspace | Responsabilidade |
 | --- | --- |
 | apps/api | Elysia com Bun e TypeScript, autenticação, OAuth, monitor, decisões e arquivos compilados do painel |
-| apps/mcp | SDK MCP em Streamable HTTP, até 22 ferramentas e autorização por caixa, pasta e ação |
+| apps/mcp | SDK MCP em Streamable HTTP com autorização por caixa, pasta e ação |
 | apps/web | React, Vite, Tailwind, botão local no padrão shadcn/ui com Radix, TanStack Query, React Hook Form e Lucide |
 | packages/core | Tipos compartilhados, Zod, IMAP, SMTP, criptografia, cotas e cache Redis |
 | packages/db | Drizzle, PostgreSQL, esquema SQL idempotente e importação do cofre |
@@ -219,7 +247,7 @@ Crie três aplicações ligadas ao GitHub, branch `main`, build path `/` e conte
 
 | Aplicação | Dockerfile | Caminho | Alterações monitoradas |
 | --- | --- | --- | --- |
-| Frontend | `apps/web/Dockerfile` | `/` | `apps/web/**`, `mailbridge/**`, `packages/core/tools.ts`, `packages/core/mcp-english.ts`, `packages/db/platform-types.ts` |
+| Frontend | `apps/web/Dockerfile` | `/` | `apps/web/**`, `mailbridge/**`, `packages/core/tools.ts`, `packages/core/mcp-english.ts`, `packages/core/delivery-status.ts`, `packages/db/platform-types.ts` |
 | Backend | `apps/api/Dockerfile` | `/api` | `apps/api/**`, `packages/**`, `apps/web/routes.ts`, `apps/web/docs-path.ts` |
 | MCP | `apps/mcp/Dockerfile` | `/mcp` | `apps/mcp/**`, `packages/core/tools.ts`, `packages/core/mcp-*.ts`, `packages/core/origin.ts` |
 
@@ -309,8 +337,8 @@ Reinicie a central. No formulário OAuth do painel, informe o endereço da conta
 - Use `attachmentIds` com até 10 IDs distintos em `save_draft`, `edit_draft`, `propose_email` ou na proposta de resposta. A soma dos arquivos pode chegar a 16 MiB. Confira destinatário, nome, tipo, bytes e SHA-256 no painel. Alterações ou expiração exigem nova proposta. Quando a caixa autoriza `autoSend`, use `send_email` ou `reply_to_email` com `attachmentIds` para pedidos de envio direto, sem aprovação adicional. Para revisão humana, use as propostas. Nunca execute os dois caminhos para a mesma mensagem.
 - A API armazena até 128 MiB e 1.000 arquivos ativos por espaço no PostgreSQL. Os arquivos e metadados usam AES-256-GCM. Preserve o banco e a chave do cofre entre reinicializações. O prazo de 30 minutos conta desde o upload original. Arquivos da versão anterior mantidos em memória precisam de novo upload. Ajuste `SMTP_MAX_BYTES` para o limite do provedor em bytes, incluindo cabeçalhos e codificação MIME. O padrão é 25 MiB.
 - Para contas de senha, informe um servidor SMTP confiável no cadastro. Ele recebe as mesmas credenciais da conta via TLS na porta 465 ou STARTTLS obrigatório na 587. A conexão exige IMAP válido. O aviso de segurança é enviado após salvar a caixa, quando houver SMTP disponível. Contas OAuth usam SMTP na porta 587. Em caixas sem SMTP, use **Editar** para configurar o envio.
-- Autorize propostas ao criar o agente. Tokens antigos não ganham permissões de anexos ou envio. Use `propose_email` com `account`, `to`, `subject`, `text` ou `propose_reply` com `account`, `folder`, `uidValidity`, `uid`, `text`. Em caixas com `autoSend`, `send_email` e `reply_to_email` aceitam os mesmos argumentos e enviam imediatamente quando solicitados pelo usuário. Apenas texto e um destinatário por envio. Confira o destinatário, inclusive Reply-To, e o conteúdo antes de aprovar. A fila aceita 100 propostas. Cada decisão remove a proposta antes da tentativa SMTP. Em falha ou interrupção, confira o provedor antes de repetir. Não há reenvio automático.
-- Clique em Atualizar para ver propostas, os últimos 500 eventos e a última consulta de cada conta. O histórico registra horário, nome do agente, operação, conta quando autorizada e resultado, sem conteúdo das mensagens. O monitor consulta INBOX ao iniciar e a cada cinco minutos, indicando avanço de UIDNEXT desde a consulta anterior. Não envia alertas externos.
+- Autorize propostas ao criar o agente. Tokens antigos não ganham permissões de anexos ou envio. Use `propose_email` com `account`, `to`, `subject`, `text` ou `propose_reply` com `account`, `folder`, `uidValidity`, `uid`, `text`. Em caixas com `autoSend`, `send_email` e `reply_to_email` aceitam os mesmos argumentos e enviam imediatamente quando solicitados pelo usuário. O agente fornece texto simples e um destinatário por envio. O titular controla o acompanhamento de aberturas em **Contas**. Confira o destinatário, inclusive Reply-To, e o conteúdo antes de aprovar. A fila aceita 100 propostas. Cada decisão remove a proposta antes da tentativa SMTP. Em falha ou interrupção, confira o provedor antes de repetir. Não há reenvio automático.
+- Clique em Atualizar para ver propostas, os últimos 500 eventos e a última consulta de cada conta. A lista de operações mostra horário, agente, ação, conta quando autorizada e resultado. O histórico de envios também mostra destinatário, assunto e estado da cópia em Enviados. O monitor consulta INBOX ao iniciar e a cada cinco minutos, indicando avanço de UIDNEXT desde a consulta anterior. Não envia alertas externos.
 
 Proteja a pasta dados inteira com permissões do sistema. A chave AES-256-GCM protege contas, permissões, auditoria e propostas no PostgreSQL. Restrinja o acesso à pasta e ao banco. Use apenas uma instância por pasta. Mantenha o serviço restrito ao computador local.
 

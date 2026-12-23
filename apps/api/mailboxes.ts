@@ -118,18 +118,29 @@ export function mailboxes(
 		};
 	}
 	async function monitor() {
+		const tracked = await repo.monitoredBoxes(tenant);
 		for (const c of (await repo.read(tenant)).contas) {
-			const attempt = c.avisos
-				? query(c, "monitor", [c.id, c.avisos], false, "monitor")
-				: query(c, "status", [], false, "monitor");
+			const delivery = tracked.has(c.id);
+			const cursor = c.deliveryCursor;
+			const attempt =
+				c.avisos || delivery
+					? query(
+							c,
+							"monitor",
+							[c.id, c.avisos, ...(delivery ? [{ cursor }] : [])],
+							false,
+							"monitor",
+						)
+					: query(c, "status", [], false, "monitor");
 			let status = await attempt.catch((error) =>
 				error instanceof Limite ? error : undefined,
 			);
 			if (status instanceof Limite) continue;
-			await repo.change(tenant, (s, notices) => {
+			await repo.change(tenant, (s, notices, _, report) => {
 				const current = s.contas.find((x) => x.id === c.id);
 				if (
 					!current ||
+					current.ownerId !== c.ownerId ||
 					current.email !== c.email ||
 					current.usuario !== c.usuario ||
 					current.host !== c.host ||
@@ -138,14 +149,27 @@ export function mailboxes(
 				)
 					return;
 				const old = current.monitor;
-				if (status && current.avisos) {
-					const { cursor, alerts, ...info } = status;
-					current.avisos.cursor = cursor;
-					notices.push(...alerts);
+				if (status) {
+					const { cursor, alerts, delivery: batch, ...info } = status;
+					if (current.avisos) {
+						current.avisos.cursor = cursor;
+						notices.push(...alerts);
+					}
+					if (
+						delivery &&
+						batch &&
+						current.deliveryCursor?.uid === c.deliveryCursor?.uid &&
+						current.deliveryCursor?.uidValidity ===
+							c.deliveryCursor?.uidValidity
+					) {
+						current.deliveryCursor = batch.cursor;
+						report(current, batch.signals);
+					}
 					status = info;
 				}
 				current.monitor = {
 					...old,
+					deliveryOk: undefined,
 					...status,
 					quando: new Date().toISOString(),
 					ok: !!status,

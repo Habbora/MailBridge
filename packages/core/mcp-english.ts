@@ -1,6 +1,8 @@
 // Public names only. Reuse the internal Zod validators and permissions.
 const review =
 	" Show the preview to the user. The owner must approve the change in the dashboard.";
+const sentCopy =
+	" After SMTP acceptance, sentCopy refers only to the Sent folder copy (saved, existing or unconfirmed). Never resend to fix a missing copy.";
 const batch =
 	" Specify 1 to 50 exact UIDs from one folder and an authorized destination.";
 function movePolicy(permission: string) {
@@ -75,9 +77,14 @@ const tools: Record<string, readonly [string, string]> = {
 		"Propose saving a new version of a draft without sending it. Set destination to the authorized trash folder for the previous version." +
 			review,
 	],
+	listar_envios: [
+		"list_sent_emails",
+		"List this authorization's sends and dated events, newest submissions first. Use id from a direct send or approved proposal, exact to, inclusive since and exclusive before (ISO dates in UTC or timestamps with offset). status filters current transport status, opened (any open signal including displayed) or replied. For failed, check smtp for rejection (rejected) or a bounce after acceptance. Open signals never prove reading. replied=false means no reply observed. Repeat filters with nextCursor as cursor until null. Default limit 30, maximum 100. Never resend based on missing events.",
+	],
 	estado_proposta: [
 		"get_proposal_status",
-		"Read your email or reply proposal by account and id. Approval sends it. Never resend. pending, sending, sent (SMTP accepted), rejected, failed, expired, superseded (follow replacementId), unknown (verify manually).",
+		"Read your email or reply proposal by account and id. Approval sends it. Never resend. pending, sending, sent (SMTP accepted), rejected, failed, expired, superseded (follow replacementId), unknown (verify manually)." +
+			sentCopy,
 	],
 	propor_envio: [
 		"propose_email",
@@ -89,11 +96,13 @@ const tools: Record<string, readonly [string, string]> = {
 	],
 	enviar_email: [
 		"send_email",
-		"Send an email immediately via SMTP without additional approval. Use for user-requested sends when the account has autoSend, including attachmentIds. Do not also propose or retry.",
+		"Send an email immediately via SMTP without additional approval. Use for user-requested sends when the account has autoSend, including attachmentIds. Do not also propose or retry." +
+			sentCopy,
 	],
 	responder_email: [
 		"reply_to_email",
-		"Send a reply immediately without additional approval. Use for user-requested replies with autoSend, including attachmentIds. Verify the recipient. Do not also propose or retry.",
+		"Send a reply immediately without additional approval. Use for user-requested replies with autoSend, including attachmentIds. Verify the recipient. Do not also propose or retry." +
+			sentCopy,
 	],
 	listar_provedores: [
 		"list_providers",

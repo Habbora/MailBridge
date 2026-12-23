@@ -1,4 +1,11 @@
 import { attachmentStore } from "./attachments";
+import {
+	audit,
+	auditContext,
+	sendHistory,
+	sendLimit,
+	deliveryStore,
+} from "./delivery";
 import { authStore } from "./auth";
 import { platformStore } from "./platform";
 import { panelUsers } from "./users";
@@ -11,6 +18,8 @@ import {
 	type Mailbox,
 	type MailAlert,
 	type AuditEvent,
+	type DeliverySignal,
+	type SentCopy,
 	type ConnectionAttempt,
 } from "../core/models";
 import { pgTable, uuid, text, bigserial, bigint } from "drizzle-orm/pg-core";
@@ -53,6 +62,7 @@ type Receipt = {
 		| "unknown"
 		| "expired";
 	replacementId?: string;
+	sentCopy?: SentCopy;
 };
 const receiptTTL = 30 * 86400000;
 const notifications = pgTable("mail_alerts", {
@@ -63,14 +73,7 @@ const notifications = pgTable("mail_alerts", {
 	uid: bigint({ mode: "number" }).notNull(),
 	payload: text().notNull(),
 });
-const audit = pgTable("audit", {
-	seq: bigserial({ mode: "number" }).primaryKey(),
-	tenant: uuid().notNull(),
-	ownerId: uuid("owner_id"),
-	payload: text().notNull(),
-});
-const auditContext = (tenant: string, ownerId: string) =>
-	"audit:" + tenant + ":" + ownerId;
+const auditLimit = 500;
 const attempts = pgTable("connection_attempts", {
 	seq: bigserial({ mode: "number" }).primaryKey(),
 	tenant: uuid().notNull(),
@@ -85,6 +88,7 @@ import type { State } from "../core/models";
 export type { State } from "../core/models";
 export function repository(db: PostgresJsDatabase, key: string) {
 	const { seal, open } = vault(key);
+	const { applySignals, ...delivery } = deliveryStore(db, { seal, open });
 	const platform = platformStore(db, key);
 	const check = hash("habbora:" + key);
 	const auth = authStore(db, check);
@@ -190,13 +194,14 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		tenant: string,
 		ownerId: string,
 		tx: Pick<PostgresJsDatabase, "select"> = db,
+		limit = auditLimit,
 	): Promise<AuditEvent[]> {
 		const rows = await tx
 			.select({ payload: audit.payload })
 			.from(audit)
 			.where(and(eq(audit.tenant, tenant), eq(audit.ownerId, ownerId)))
 			.orderBy(desc(audit.seq))
-			.limit(500);
+			.limit(limit);
 		return rows.map((row) => {
 			const event: AuditEvent = open(
 				row.payload,
@@ -236,7 +241,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	async function read(
 		id: string,
-		history: boolean | string = false,
+		history: boolean | string | { ownerId: string; sends: boolean } = false,
 		tx: Pick<PostgresJsDatabase, "select"> = db,
 	): Promise<State> {
 		const unpack = (row: { payload: string; id: string }) =>
@@ -250,18 +255,27 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		const fila = (
 			await tx.select().from(drafts).where(eq(drafts.tenant, id))
 		).map(unpack);
-		const ownerId = typeof history === "string" ? history : id;
-		const historico = history
-			? (await recentEvents(id, ownerId, tx)).map(
-					({ quando, agente, acao, conta, ok }) => ({
-						quando,
-						agente,
-						acao,
-						conta,
-						ok,
-					}),
+		const { ownerId, sends } =
+			typeof history === "object"
+				? history
+				: { ownerId: typeof history === "string" ? history : id, sends: false };
+		const events = history
+			? await recentEvents(
+					id,
+					ownerId,
+					tx,
+					sends ? auditLimit + sendLimit : auditLimit,
 				)
 			: [];
+		const historico = events
+			.slice(0, auditLimit)
+			.map(({ quando, agente, acao, conta, ok }) => ({
+				quando,
+				agente,
+				acao,
+				conta,
+				ok,
+			}));
 		const [settings] = await tx
 			.select({ templates: tenants.templates })
 			.from(tenants)
@@ -274,6 +288,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			agentes,
 			fila,
 			historico,
+			...(sends && { envios: sendHistory(events) }),
 			...(modelos ? { modelos } : {}),
 		};
 	}
@@ -376,13 +391,28 @@ export function repository(db: PostgresJsDatabase, key: string) {
 		tenant: string,
 		id: string,
 		status: "sent" | "unknown" | "failed" | "expired",
+		sentCopy?: SentCopy,
 	) {
 		const current = await proposalReceipt(tenant, id);
-		if (!current || !["sending", "unknown"].includes(current.status))
+		if (
+			!current ||
+			(!["sending", "unknown"].includes(current.status) &&
+				!(
+					status === "sent" &&
+					current.status === "sent" &&
+					!current.sentCopy &&
+					sentCopy
+				))
+		)
 			throw Error();
 		await db
 			.update(receipts)
-			.set({ payload: seal({ ...current, status }, tenant + ":receipt:" + id) })
+			.set({
+				payload: seal(
+					{ ...current, status, sentCopy },
+					tenant + ":receipt:" + id,
+				),
+			})
 			.where(and(eq(receipts.tenant, tenant), eq(receipts.id, id)));
 	}
 	async function change<T>(
@@ -391,6 +421,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			state: State,
 			alerts: MailAlert[],
 			record: (receipt: Receipt) => void,
+			report: (mailbox: Mailbox, signals: DeliverySignal[]) => void,
 		) => T,
 	) {
 		return db.transaction(async (tx) => {
@@ -404,7 +435,13 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			const state = structuredClone(prev);
 			const notices: MailAlert[] = [];
 			const outcomes: Receipt[] = [];
-			const result = fn(state, notices, (r) => outcomes.push(r));
+			const reports = new Map<Mailbox, DeliverySignal[]>();
+			const result = fn(
+				state,
+				notices,
+				(r) => outcomes.push(r),
+				(box, signals) => reports.set(box, signals),
+			);
 			if (outcomes.length) {
 				const created = Date.now();
 				await tx
@@ -419,6 +456,29 @@ export function repository(db: PostgresJsDatabase, key: string) {
 					})),
 				);
 			}
+			for (const old of prev.contas) {
+				const box = state.contas.find((c) => c.id === old.id);
+				const replaced =
+					!box ||
+					box.email !== old.email ||
+					box.host !== old.host ||
+					(box.usuario || box.email) !== (old.usuario || old.email) ||
+					box.ownerId !== old.ownerId;
+				if (replaced && box) {
+					delete box.deliveryCursor;
+					delete box.trackOpens;
+					delete box.openGeneration;
+				}
+				if (replaced || old.openGeneration !== box?.openGeneration) {
+					await tx
+						.update(audit)
+						.set({ openDigest: null, ...(replaced && { trackingBox: null }) })
+						.where(and(eq(audit.tenant, id), eq(audit.trackingBox, old.id)));
+				}
+			}
+			for (const [box, signals] of reports)
+				if (state.contas.includes(box))
+					await applySignals(tx, id, box, signals);
 			await persist(tx, id, prev, state);
 			await platform.mailboxChanges(tx, id, prev.contas, state.contas);
 			for (const c of state.contas) {
@@ -456,7 +516,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 			throw Error("Evento de auditoria sem atribuição");
 		if (ownerId !== tenant && (await users.byId(ownerId))?.tenant !== tenant)
 			throw Error("Responsável indisponível neste espaço");
-		await db.transaction(async (tx) => {
+		return db.transaction(async (tx) => {
 			// Serialize attribution with mailbox updates and removals. Only IDs
 			// obtained from the trusted operation are accepted, never email lookups.
 			const [space] = await tx
@@ -493,18 +553,34 @@ export function repository(db: PostgresJsDatabase, key: string) {
 					box.id !== mailboxId ||
 					(box.ownerId ?? tenant) !== ownerId ||
 					box.email !== event.conta ||
+					(event.envio?.id &&
+						(box.trackOpens ? box.openGeneration : undefined) !==
+							event.envio.openGeneration) ||
 					(agent && !assignedMailbox(tenant, ownerId, agent, box))
 				)
 					throw Error("Caixa incompatível");
 			}
-			await tx.insert(audit).values({
-				tenant,
-				ownerId,
-				payload: seal(event, auditContext(tenant, ownerId)),
-			});
+			const [row] = await tx
+				.insert(audit)
+				.values({
+					tenant,
+					ownerId,
+					isSend: !!event.envio,
+					trackingBox: event.envio?.id ? event.mailboxId : undefined,
+					openDigest: event.envio?.pixelDigest,
+					payload: seal(event, auditContext(tenant, ownerId)),
+				})
+				.returning({ seq: audit.seq });
+			// Retain both windows without duplicating messages or letting a burst
+			// of read-only calls evict the owner's most recent submissions.
 			await tx.execute(
-				sql`delete from audit where tenant=${tenant} and owner_id=${ownerId} and seq in (select seq from audit where tenant=${tenant} and owner_id=${ownerId} order by seq desc offset 500)`,
+				sql`delete from audit where tenant=${tenant} and owner_id=${ownerId}
+					and seq in (select seq from audit where tenant=${tenant} and owner_id=${ownerId}
+						order by seq desc offset ${auditLimit})
+					and (not is_send or seq in (select seq from audit where tenant=${tenant} and owner_id=${ownerId}
+						and is_send order by seq desc offset ${sendLimit}))`,
 			);
+			return row.seq;
 		});
 	}
 	async function connectionAttempts(
@@ -566,6 +642,7 @@ export function repository(db: PostgresJsDatabase, key: string) {
 	}
 	return {
 		schema,
+		...delivery,
 		attachments: attachmentStore(db, key),
 		proposalReceipt,
 		finishProposal,

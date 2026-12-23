@@ -108,11 +108,20 @@ export const routes = (l: Localize) => [
 	],
 	[
 		"estado",
-		"—",
+		"screen?",
 		l(
-			"Lista contas, agentes, propostas, modelos, uso e histórico do espaço.",
-			"List accounts, agents, proposals, templates, usage and workspace history.",
-			"Lista cuentas, agentes, propuestas, plantillas, consumo e historial del espacio.",
+			'Lista contas, agentes, propostas, modelos, uso e histórico. Use screen="history" para consultar as operações e os últimos 500 envios do titular em envios.',
+			'List accounts, agents, proposals, templates, usage and history. Set screen="history" for recent operations and the owner’s last 500 outgoing messages in envios.',
+			'Lista cuentas, agentes, propuestas, plantillas, consumo e historial. Usa screen="history" para consultar las operaciones y los últimos 500 envíos del titular en envios.',
+		),
+	],
+	[
+		"rastreamento",
+		"conta, ativo",
+		l(
+			"Ativa ou desativa o acompanhamento de aberturas para uma caixa SMTP do titular. Começa desligado. Desativar também interrompe novos sinais de mensagens anteriores.",
+			"Enable or disable open signals for an SMTP mailbox you own. Off by default. Disabling also stops new signals from earlier messages.",
+			"Activa o desactiva el seguimiento de aperturas de un buzón SMTP propio. Desactivado por defecto. Desactivarlo también detiene las señales nuevas de mensajes anteriores.",
 		),
 	],
 	[

@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { token, hash } from "../../packages/core/crypto";
 import { disponiveis } from "../../packages/core/providers";
+import { publicOrigin } from "../../packages/core/origin";
 import { conta, agente } from "../../packages/core/schemas";
 import { resumo } from "../../packages/core/public";
 import type { DashboardState } from "../../packages/core/models";
@@ -61,7 +62,10 @@ export function adminRoutes(
 				const screen = dashboardScreen.parse(body?.screen);
 				const db = await repo.read(
 					tenant,
-					!screen || screen === "history" ? ownerId : false,
+					(!screen || screen === "history") && {
+						ownerId,
+						sends: screen === "history",
+					},
 				);
 				db.contas = db.contas.filter(mine);
 				const accounts = new Set(db.contas.map((c) => c.id));
@@ -97,6 +101,7 @@ export function adminRoutes(
 						case "accounts":
 							return json({
 								...base,
+								trackingPixel: !!publicOrigin,
 								conexoes: await repo.connectionAttempts(tenant, ownerId),
 								modelos: savedTemplates(db, ownerId, tenant).map(
 									({ ownerId, ...model }) => model,
@@ -109,6 +114,7 @@ export function adminRoutes(
 									smtp: c.smtp,
 									porta: c.porta,
 									provider: c.provider,
+									trackOpens: !!c.trackOpens,
 								})),
 							});
 						case "agents":
@@ -142,14 +148,23 @@ export function adminRoutes(
 								fila: db.fila,
 								contas: db.contas
 									.filter((c) => boxes.has(c.id))
-									.map(({ id, email, smtp }) => ({ id, email, smtp })),
+									.map(({ id, email, smtp, trackOpens }) => ({
+										id,
+										email,
+										smtp,
+										...(trackOpens && { trackOpens }),
+									})),
 								agentes: db.agentes
 									.filter((a) => authors.has(a.id))
 									.map(({ id, nome }) => ({ id, nome })),
 							});
 						}
 						case "history":
-							return json({ ...base, historico: db.historico });
+							return json({
+								...base,
+								historico: db.historico,
+								envios: db.envios ?? [],
+							});
 						case "alerts":
 							return json({
 								...base,
@@ -185,6 +200,23 @@ export function adminRoutes(
 					})),
 					agentes: db.agentes.map(({ hash, ...a }) => a),
 				});
+			}
+			case "/rastreamento": {
+				const { conta, ativo } = z
+					.strictObject({ conta: id, ativo: z.boolean() })
+					.parse(body);
+				await change((state) => {
+					const box = state.contas.find((c) => c.id === conta && mine(c));
+					if (!box || (ativo && !box.smtp)) throw Error();
+					if (ativo) {
+						box.trackOpens = true;
+						box.openGeneration ??= randomUUID();
+					} else {
+						delete box.trackOpens;
+						delete box.openGeneration;
+					}
+				});
+				return json({});
 			}
 			case "/avisos": {
 				const { conta, before } = z

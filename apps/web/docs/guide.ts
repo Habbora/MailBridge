@@ -22,6 +22,7 @@ const labels: Record<string, [string, string, string]> = {
 	get_account_setup: ["Gerenciador", "Account manager", "Gestor de cuentas"],
 	send_email: ["Envio automático", "Auto-send", "Envío automático"],
 	reply_to_email: ["Envio automático", "Auto-send", "Envío automático"],
+	list_sent_emails: ["Envios próprios", "Own sends", "Envíos propios"],
 	read_message: ["Leitura", "Read", "Lectura"],
 	list_attachments: ["Anexos", "Attachments", "Adjuntos"],
 	download_attachment: ["Anexos", "Attachments", "Adjuntos"],
@@ -120,6 +121,10 @@ const descriptions: Record<string, [string, string]> = {
 	get_proposal_status: [
 		"Consulta o estado da proposta. A aprovação já envia o e-mail. Não reenvie.",
 		"Consulta el estado de la propuesta. La aprobación ya envía el correo. No lo reenvíes.",
+	],
+	list_sent_emails: [
+		"Consulta os envios desta autorização. Filtre por id, to, since, before, status ou replied. A linha do tempo distingue aceite, entrega informada, atraso, devolução e resposta. Sinais de abertura não comprovam leitura.",
+		"Consulta los envíos de esta autorización. Filtra por id, to, since, before, status o replied. La cronología distingue aceptación, entrega notificada, retraso, devolución y respuesta. Una señal de apertura no demuestra que se haya leído el correo.",
 	],
 	propose_email: [
 		"Prepara um e-mail para aprovação no painel. Não envia a mensagem.",

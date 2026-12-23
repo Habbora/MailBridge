@@ -82,6 +82,17 @@ export function useDashboard(screen: string) {
 				agent.reset();
 			}
 
+			if (path === "decidir" && r.sentCopy) {
+				notify(
+					r.sentCopy === "unconfirmed"
+						? t(
+								"O servidor SMTP aceitou o e-mail. Não foi possível confirmar a cópia em Enviados. Confira o webmail sem reenviar a mensagem.",
+							)
+						: t("O servidor SMTP aceitou o e-mail. A cópia está em Enviados."),
+				);
+				return;
+			}
+
 			if (r.resultado) {
 				const { estado, uid, novosUids } = r.resultado;
 				notify(

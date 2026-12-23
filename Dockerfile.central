@@ -10,7 +10,7 @@ FROM base AS frontend
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
 COPY mailbridge mailbridge
-COPY packages/core/tools.ts packages/core/mcp-english.ts packages/core/
+COPY packages/core/tools.ts packages/core/mcp-english.ts packages/core/delivery-status.ts packages/core/
 COPY packages/db/platform-types.ts packages/db/
 RUN bun --bun run build
 FROM base

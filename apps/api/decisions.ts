@@ -1,11 +1,13 @@
 import { resolveFiles, scopeFor } from "./attachments";
 import type { TenantContext, Sender } from "./context";
+import { SmtpRejected, submit } from "./submission";
 import type { mailboxes } from "./mailboxes";
 import { automaticChange, checkAccess, virtualKey } from "./agent-access";
 import {
 	assignedMailbox,
 	sameMailbox,
 	type Agent,
+	type SentCopy,
 	type Mailbox,
 	type Draft,
 	type ImapProposal,
@@ -153,8 +155,11 @@ export function decisions(
 				await finish(false);
 				throw e;
 			});
+		let attempted = false;
+		let sentCopy: SentCopy | undefined;
 		const log = async (ok: boolean) => {
 			await finish(ok).catch(() => console.error("Falha na contabilização", i));
+			if (attempted) return;
 			return repo
 				.log(tenant, {
 					ownerId,
@@ -173,12 +178,11 @@ export function decisions(
 			await log(true);
 			return {};
 		}
-		let attempted = false;
 		const complete = async (
 			status: "sent" | "unknown" | "failed" | "expired",
 		) =>
 			repo
-				.finishProposal(tenant, i, status)
+				.finishProposal(tenant, i, status, sentCopy)
 				.catch(() => console.error("Falha ao registrar estado SMTP", i));
 		try {
 			if ("operacao" in draft) {
@@ -209,15 +213,25 @@ export function decisions(
 			await validar();
 			const cred = await credencial(c);
 			const ready = { ...draft, attachments: await validar() };
-			attempted = true;
-			await send(cred, ready);
+			sentCopy = await submit(
+				{ tenant, repo, uso },
+				a,
+				c,
+				ready,
+				cred,
+				send,
+				"SMTP",
+				() => {
+					attempted = true;
+				},
+			);
 			await complete("sent");
 			await log(true);
-			return {};
+			return { sentCopy };
 		} catch (e) {
 			if (!imap)
 				await complete(
-					attempted
+					attempted && !(e instanceof SmtpRejected)
 						? "unknown"
 						: draft.filesInfo?.some((f) => f.expires <= Date.now())
 							? "expired"

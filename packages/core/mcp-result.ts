@@ -99,6 +99,8 @@ const review = "Generate a new preview.";
 const list = "Check list_folders for the exact path.";
 const errors = new Map(
 	Object.entries({
+		"O servidor SMTP recusou o envio.":
+			"The SMTP server rejected the submission. Do not resend automatically.",
 		"Envio SMTP não confirmado. Confira a caixa antes de repetir. Não reenvie automaticamente.":
 			"SMTP delivery was not confirmed. Check the mailbox before trying again. Do not resend automatically.",
 		"A prévia não corresponde à operação solicitada. Refaça a consulta.":
@@ -107,6 +109,8 @@ const errors = new Map(
 			"Use YYYY-MM-DD or an ISO timestamp with a time zone.",
 		"Use um limite entre 1 e 100.": "Set limit to a value between 1 and 100.",
 		"UID inválido.": "Invalid UID.",
+		"Cursor de envios inválido. Reinicie a consulta com os mesmos filtros.":
+			"Invalid sent email cursor. Restart the search with the same filters.",
 		"Informe o uidValidity da pasta para pesquisar por UID.":
 			"Provide the folder's uidValidity to search by UID.",
 		"UIDVALIDITY mudou. Consulte a pasta novamente.":

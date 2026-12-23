@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS audit(
 );
 CREATE INDEX IF NOT EXISTS audit_tenant ON audit(tenant,seq DESC);
 ALTER TABLE audit ADD COLUMN IF NOT EXISTS owner_id uuid;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS is_send boolean NOT NULL DEFAULT false;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS tracking_box uuid;
+ALTER TABLE audit ADD COLUMN IF NOT EXISTS open_digest text;
+CREATE INDEX IF NOT EXISTS audit_tracking ON audit(tenant,tracking_box) WHERE tracking_box IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS audit_opens ON audit(open_digest) WHERE open_digest IS NOT NULL;
 CREATE INDEX IF NOT EXISTS audit_owner ON audit(tenant,owner_id,seq DESC);
 CREATE INDEX IF NOT EXISTS agents_tenant ON agents(tenant);
 CREATE INDEX IF NOT EXISTS drafts_tenant ON drafts(tenant);

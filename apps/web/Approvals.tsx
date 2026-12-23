@@ -104,7 +104,7 @@ export function Approvals({
 }) {
 	const { contas, agentes, fila } = data;
 	const { busy, run } = controls;
-	const email = (id: string) => contas.find((c) => c.id === id)?.email;
+	const accounts = new Map(contas.map((c) => [c.id, c]));
 	return (
 		<section className="card">
 			<h2>{t("Propostas para aprovação")}</h2>
@@ -124,12 +124,11 @@ export function Approvals({
 					))}
 					<small>
 						{agentes.find((a) => a.id === draft.agente)?.nome} ·{" "}
-						{email(draft.conta)}
+						{accounts.get(draft.conta)?.email}
 						{!("operacao" in draft) &&
 							" " +
 								t("via {server}", {
-									server:
-										contas.find((c) => c.id === draft.conta)?.smtp ?? "SMTP",
+									server: accounts.get(draft.conta)?.smtp ?? "SMTP",
 								})}
 					</small>
 					{"operacao" in draft ? (
@@ -139,6 +138,13 @@ export function Approvals({
 							<h2>{t("Para {email}", { email: draft.para })}</h2>
 							<b>{draft.assunto}</b>
 							<p className="whitespace-pre-wrap py-3">{draft.texto}</p>
+							{accounts.get(draft.conta)?.trackOpens && (
+								<p className="rounded-lg bg-teal-50 p-3 text-teal-900">
+									{t(
+										"O acompanhamento de aberturas está ativo nesta caixa. Você pode desativá-lo em Contas antes de aprovar.",
+									)}
+								</p>
+							)}
 							<label className="block py-2">
 								{t("Anexar arquivo")}
 								<input

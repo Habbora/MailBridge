@@ -5,6 +5,14 @@ import { folderName } from "./tools";
 const specialFlag =
 	/^\\(Inbox|All|Archive|Drafts|Flagged|Important|Junk|Sent|Trash)$/i;
 
+export function declaredRoles(entry: ListResponse) {
+	const roles = [...(entry.flags ?? [])].filter((f) => specialFlag.test(f));
+	// ImapFlow also guesses specialUse from localized folder names.
+	if (entry.specialUseSource === "extension" && entry.specialUse)
+		roles.unshift(entry.specialUse);
+	return roles;
+}
+
 export function resolveFolderRoles(
 	list: ListResponse[],
 	assigned?: FolderRoles,
@@ -15,10 +23,7 @@ export function resolveFolderRoles(
 	// Check the full LIST before filtering it to the agent's allowed paths.
 	for (const entry of list) {
 		const flags = [...(entry.flags ?? [])];
-		const roles = flags.filter((f) => specialFlag.test(f));
-		// ImapFlow also guesses specialUse from localized folder names.
-		if (entry.specialUseSource === "extension" && entry.specialUse)
-			roles.unshift(entry.specialUse);
+		const roles = declaredRoles(entry);
 		for (const role of roles) {
 			const key = role.toLowerCase();
 			const paths = declared.get(key) ?? new Set<string>();

@@ -20,6 +20,7 @@ export interface ConnectionAttempt {
 	total?: number;
 }
 export interface Monitor {
+	deliveryOk?: boolean;
 	total: number;
 	uidValidity: string;
 	uidNext: number;
@@ -46,6 +47,9 @@ export interface Mailbox {
 	language?: Language;
 	ownerId?: string;
 	avisos?: AlertSettings;
+	trackOpens?: boolean;
+	openGeneration?: string;
+	deliveryCursor?: { uidValidity: string; uid: number };
 	id: string;
 	email: string;
 	usuario?: string;
@@ -178,9 +182,56 @@ export interface Audit {
 	conta?: string;
 	ok: boolean;
 }
+export type SentCopy = "saved" | "existing" | "unconfirmed";
+export type DeliverySignal = {
+	type: "delivered" | "delayed" | "failed" | "replied" | "displayed";
+	at: string;
+	messageId?: string;
+	envelopeId?: string;
+	address: string;
+};
+export type DeliveryEvent = {
+	type: DeliverySignal["type"] | "opened";
+	at: string;
+};
+export type DeliveryHeaders = {
+	messageId: string;
+	envelopeId: string;
+	trackOpens: boolean;
+	pixelToken?: string;
+};
+export interface SendHistory {
+	id?: string;
+	smtpRejected?: boolean;
+	trackOpens?: boolean;
+	events?: DeliveryEvent[];
+	sentCopyAt?: string;
+	quando: string;
+	agente: string;
+	conta: string;
+	para?: string;
+	assunto?: string;
+	aprovado: boolean;
+	resposta?: boolean;
+	ok: boolean;
+	sentCopy?: SentCopy;
+}
 export type AuditEvent = Audit & {
 	ownerId: string;
 	origem?: "agente" | "painel";
+	envio?: Pick<Draft, "para" | "assunto"> & {
+		resposta: boolean;
+		smtpRejected?: boolean;
+		sentCopy?: SentCopy;
+		id?: string;
+		pasta?: string;
+		messageId?: string;
+		envelopeId?: string;
+		openGeneration?: string;
+		pixelDigest?: string;
+		events?: DeliveryEvent[];
+		sentCopyAt?: string;
+	};
 } & (
 		| { agentId: string; mailboxId?: never; conta?: never }
 		| { agentId?: string; mailboxId: string; conta: string }
@@ -195,6 +246,7 @@ export type ProviderTemplate = {
 };
 export type State = {
 	modelos?: ProviderTemplate[];
+	envios?: SendHistory[];
 	contas: Mailbox[];
 	agentes: Agent[];
 	fila: (Draft | ImapProposal)[];
@@ -221,7 +273,9 @@ export type AgentActivity = {
 	ultimoUsoEm?: string;
 };
 export interface DashboardState {
+	trackingPixel?: boolean;
 	conexoes?: ConnectionAttempt[];
+	envios?: SendHistory[];
 	modelos: ProviderTemplate[];
 	name: string;
 	counts: {

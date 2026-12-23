@@ -4,9 +4,13 @@ import Redis from "ioredis-mock";
 import { repository } from "../packages/db";
 import { app } from "../apps/api/service";
 import { token } from "../packages/core/crypto";
-import type { MailBackend } from "../apps/api/context";
+import type { MailBackend, Sender } from "../apps/api/context";
 import type { Draft } from "../packages/core/models";
-export async function fixture(backend?: MailBackend, standalone = false) {
+export async function fixture(
+	backend?: MailBackend,
+	standalone = false,
+	send?: Sender,
+) {
 	const pg = new PGlite();
 	const key = token();
 	const repo = repository(drizzle(pg) as any, key);
@@ -32,10 +36,11 @@ export async function fixture(backend?: MailBackend, standalone = false) {
 							referencia: "<1@example.com>",
 						}
 					: { total: 3, uidValidity: "1", uidNext: 4 }),
-		async (_c, d) => {
-			if (d.agente === "MailBridge") avisosConexao.push(d);
-			else enviados.push(d);
-		},
+		send ??
+			(async (_c, d) => {
+				if (d.agente === "MailBridge") avisosConexao.push(d);
+				else enviados.push(d);
+			}),
 		standalone,
 	);
 	api.listen({ port: 0, hostname: "127.0.0.1" });

@@ -4,6 +4,98 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { hash, token, vault } from "../../packages/core/crypto";
 import { fixture } from "../fixture";
 
+test("histórico separa envios anteriores e mantém 500 envios mesmo após muitas consultas", async () => {
+	const s = await fixture();
+	try {
+		const tenant = (await s.repo.tenant(s.admin))!.id;
+		const mailboxId = crypto.randomUUID();
+		const conta = "caixa@example.org";
+		await s.repo.change(tenant, (state) => {
+			state.contas.push({
+				id: mailboxId,
+				email: conta,
+				host: "imap.example.org",
+			});
+		});
+		const base = {
+			ownerId: tenant,
+			mailboxId,
+			conta,
+			agente: "Assistente",
+			quando: new Date().toISOString(),
+			ok: true,
+		};
+		const history = () => s.repo.read(tenant, { ownerId: tenant, sends: true });
+		for (const acao of [
+			"SMTP",
+			"enviar_email",
+			"responder_email",
+			"propor_envio",
+			"recusado",
+		])
+			await s.repo.log(tenant, { ...base, acao });
+		await s.repo.log(tenant, { ...base, acao: "enviar_email", ok: false });
+		const original = (await history()).envios!;
+		expect(original).toHaveLength(3);
+		expect(original.map((h) => [h.aprovado, h.resposta])).toEqual([
+			[false, true],
+			[false, false],
+			[true, undefined],
+		]);
+		for (const h of original) {
+			expect(h.para).toBeUndefined();
+			expect(h.assunto).toBeUndefined();
+			expect(h.sentCopy).toBeUndefined();
+		}
+		const submission = {
+			...base,
+			acao: "enviar_email",
+			envio: {
+				para: "cliente@example.org",
+				assunto: "Primeiro",
+				resposta: false,
+				sentCopy: "saved" as const,
+			},
+		};
+		await s.repo.log(tenant, submission);
+		// Seed a full window with the exact encrypted format written by the repository.
+		const repeatLast = (count: number) =>
+			s.pg.query(
+				`insert into audit(tenant,owner_id,is_send,payload)
+			 select tenant,owner_id,is_send,payload from
+			 (select * from audit where tenant=$1 order by seq desc limit 1) latest,
+			 generate_series(1, $2::integer)`,
+				[tenant, count],
+			);
+		await s.repo.log(tenant, {
+			...submission,
+			envio: { ...submission.envio, assunto: "Seguinte" },
+		});
+		await repeatLast(498);
+		await s.repo.log(tenant, {
+			...submission,
+			envio: { ...submission.envio, assunto: "Último" },
+		});
+		await s.repo.log(tenant, { ...base, acao: "status" });
+		await repeatLast(499);
+		await s.repo.log(tenant, { ...base, acao: "listar" });
+		await s.repo.schema();
+		const { envios, historico } = await history();
+		expect(envios).toHaveLength(500);
+		expect(envios![0].assunto).toBe("Último");
+		expect(envios![499].assunto).toBe("Seguinte");
+		expect(historico).toHaveLength(500);
+		expect(
+			historico.every((h) => h.acao === "listar" || h.acao === "status"),
+		).toBeTrue();
+		expect(
+			(await s.pg.query("select count(*)::integer as n from audit")).rows,
+		).toEqual([{ n: 1000 }]);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
 test("o histórico pertence ao dono original mesmo quando outro operador reutiliza o endereço", async () => {
 	const s = await fixture();
 	try {

@@ -260,7 +260,7 @@ export function Dashboard({ identity }: { identity: Identity }) {
 						)}
 						{tab === 1 && <Agents data={d} controls={controls} />}
 						{tab === 2 && <Approvals data={d} controls={controls} />}
-						{tab === 3 && <History historico={d.historico} />}
+						{tab === 3 && <History historico={d.historico} envios={d.envios} />}
 						{tab === 5 && <Users identity={identity} />}
 						{route === "/app/users" && <AdminUsers identity={identity} />}
 						{tab === 4 && (

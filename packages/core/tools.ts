@@ -227,6 +227,32 @@ export function catalog(p: Permissions) {
 				false,
 			);
 	}
+	if (p.enviar || p.autoEnviar)
+		add(
+			"listar_envios",
+			"Consulta envios desta autorização, com o estado de entrega e a linha do tempo. Sinais de abertura não comprovam leitura.",
+			{
+				...box,
+				id: z.uuid().optional(),
+				para: recipient.para.optional(),
+				desde: date,
+				antes: date,
+				replied: z.boolean().optional(),
+				status: z
+					.enum([
+						"accepted",
+						"unconfirmed",
+						"delivered",
+						"delayed",
+						"failed",
+						"opened",
+						"replied",
+					])
+					.optional(),
+				limite: z.number().int().min(1).max(100).optional(),
+				cursor: z.string().min(1).max(128).optional(),
+			},
+		);
 	if (p.enviar) {
 		add(
 			"estado_proposta",

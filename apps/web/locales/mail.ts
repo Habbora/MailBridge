@@ -150,6 +150,86 @@ export const en: Record<string, string> = {
 		"You can allow access to a folder before it is created.",
 	"Incluir pasta na autorização": "Allow access to folder",
 	"Últimas operações": "Recent activity",
+	"Histórico de envios": "Sending history",
+	"Consultar histórico de envios": "View sending history",
+	"Consultar status da proposta": "Check proposal status",
+	"Acompanhar aberturas em {email}": "Track opens for {email}",
+	"Acompanhar aberturas": "Track opens",
+	"Ao ativar, os próximos e-mails pedirão confirmação de leitura e incluirão uma imagem de rastreamento.":
+		"When enabled, new emails request a read receipt and include a tracking image.",
+	"Ao ativar, os próximos e-mails só pedirão confirmação de leitura. A imagem de rastreamento exige uma URL pública HTTPS.":
+		"When enabled, new emails only request a read receipt. The tracking image requires a public HTTPS URL.",
+	"Imagens podem ser bloqueadas ou carregadas automaticamente, inclusive na cópia em Enviados. Esse sinal não comprova leitura.":
+		"Images may be blocked or loaded automatically, even in the Sent copy. Loading the image does not prove the recipient read the email.",
+	"Ao desativar, o MailBridge deixa de registrar novas aberturas, inclusive de mensagens anteriores.":
+		"Turning this off stops MailBridge from recording new opens, including for earlier messages.",
+	"O acompanhamento de aberturas está ativo nesta caixa. Você pode desativá-lo em Contas antes de aprovar.":
+		"Open tracking is on for this mailbox. You can turn it off in Accounts before approving.",
+	"O servidor SMTP aceitou a mensagem.":
+		"The SMTP server accepted the message.",
+	"O servidor SMTP não confirmou o envio.":
+		"The SMTP server did not confirm the send.",
+	"O MailBridge salvou a cópia no webmail.":
+		"MailBridge saved the copy in webmail.",
+	"O MailBridge encontrou a cópia no webmail.":
+		"MailBridge found the copy in webmail.",
+	"O MailBridge não conseguiu confirmar a cópia no webmail.":
+		"MailBridge could not confirm the copy in webmail.",
+	"O provedor informou a entrega.": "The provider reported delivery.",
+	"O provedor informou atraso na entrega.": "The provider reported a delay.",
+	"Aviso de devolução recebido.": "Bounce notice received.",
+	"Resposta detectada na INBOX.": "Reply detected in INBOX.",
+	"Confirmação de exibição recebida por e-mail (MDN).":
+		"Display notification received by email (MDN).",
+	"A imagem de rastreamento foi carregada.": "The tracking image was loaded.",
+	"Linha do tempo": "Timeline",
+	"ID do envio": "Send ID",
+	"Entrega informada": "Delivery reported",
+	"Entrega em atraso": "Delivery delayed",
+	"A consulta de entregas ficou incompleta. O monitor tentará novamente.":
+		"The delivery check was incomplete. The monitor will try again.",
+	Devolvido: "Bounced",
+	"Sinal de abertura": "Open signal",
+	"Resposta recebida": "Reply received",
+	"O MailBridge identifica respostas e avisos de entrega, atraso ou devolução na INBOX.":
+		"MailBridge checks INBOX for replies and delivery, delay or bounce notifications.",
+	"Filtrar envios por status": "Filter outgoing messages by status",
+	"Todos os status": "All statuses",
+	"Sem resposta detectada": "No reply detected",
+	"Com resposta": "With a reply",
+	"Com sinal de abertura": "With an open signal",
+	"Só aceite SMTP": "SMTP acceptance only",
+	Entregues: "Delivered",
+	"Em atraso": "Delayed",
+	"Recusados ou devolvidos": "Rejected or bounced",
+	"Recusado pelo SMTP": "Rejected by SMTP",
+	"O servidor SMTP recusou o envio.":
+		"The SMTP server rejected the submission.",
+	"Envios não confirmados": "Unconfirmed sends",
+	"Até 500 envios pelo MailBridge em horário local. O aceite pelo SMTP não garante a entrega ao destinatário.":
+		"Up to 500 messages sent through MailBridge, shown in local time. SMTP acceptance does not guarantee delivery to the recipient.",
+	"Buscar no histórico de envios": "Search sending history",
+	"E-mail, assunto ou agente": "Email, subject or agent",
+	"Nenhum envio corresponde à busca.": "No messages match your search.",
+	"Nenhum envio registrado.": "No outgoing messages recorded.",
+	"Mostrar mais envios": "Show more messages",
+	"Assunto não registrado": "Subject not recorded",
+	De: "From",
+	Para: "To",
+	Agente: "Agent",
+	"Envio com aprovação": "Approved send",
+	"Envio direto": "Direct send",
+	Resposta: "Reply",
+	"Aceito pelo SMTP": "Accepted by the SMTP server",
+	"Envio não confirmado": "Sending not confirmed",
+	"Cópia salva em Enviados": "Copy saved in Sent",
+	"Cópia já existente em Enviados": "Copy already in Sent",
+	"Cópia em Enviados não confirmada": "Copy in Sent not confirmed",
+	"Sem registro da cópia": "Copy status unavailable",
+	"O servidor SMTP aceitou o e-mail. Não foi possível confirmar a cópia em Enviados. Confira o webmail sem reenviar a mensagem.":
+		"The SMTP server accepted the email. We couldn’t confirm the copy in Sent. Check webmail without resending the message.",
+	"O servidor SMTP aceitou o e-mail. A cópia está em Enviados.":
+		"The SMTP server accepted the email. A copy is in Sent.",
 	"Sem operações registradas.": "No activity recorded.",
 	Falha: "Failed",
 	"Aviso de conexão": "Connection alert",
@@ -349,6 +429,86 @@ export const es: Record<string, string> = {
 		"Puedes autorizar una carpeta antes de crearla.",
 	"Incluir pasta na autorização": "Autorizar acceso a la carpeta",
 	"Últimas operações": "Operaciones recientes",
+	"Histórico de envios": "Historial de envíos",
+	"Consultar histórico de envios": "Consultar historial de envíos",
+	"Consultar status da proposta": "Consultar el estado de la propuesta",
+	"Acompanhar aberturas em {email}": "Registrar aperturas en {email}",
+	"Acompanhar aberturas": "Registrar aperturas",
+	"Ao ativar, os próximos e-mails pedirão confirmação de leitura e incluirão uma imagem de rastreamento.":
+		"Si activas esta opción, los próximos correos solicitarán confirmación de lectura e incluirán una imagen de seguimiento.",
+	"Ao ativar, os próximos e-mails só pedirão confirmação de leitura. A imagem de rastreamento exige uma URL pública HTTPS.":
+		"Si activas esta opción, los próximos correos solo solicitarán confirmación de lectura. La imagen de seguimiento requiere una URL HTTPS pública.",
+	"Imagens podem ser bloqueadas ou carregadas automaticamente, inclusive na cópia em Enviados. Esse sinal não comprova leitura.":
+		"Las imágenes pueden bloquearse o cargarse automáticamente, incluso en la copia de Enviados. Esta señal no demuestra que se haya leído el correo.",
+	"Ao desativar, o MailBridge deixa de registrar novas aberturas, inclusive de mensagens anteriores.":
+		"Al desactivar esta opción, MailBridge deja de registrar nuevas aperturas, incluso en mensajes anteriores.",
+	"O acompanhamento de aberturas está ativo nesta caixa. Você pode desativá-lo em Contas antes de aprovar.":
+		"El seguimiento de aperturas está activo en este buzón. Puedes desactivarlo en Cuentas antes de aprobar.",
+	"O servidor SMTP aceitou a mensagem.": "El servidor SMTP aceptó el mensaje.",
+	"O servidor SMTP não confirmou o envio.":
+		"El servidor SMTP no confirmó el envío.",
+	"O MailBridge salvou a cópia no webmail.":
+		"MailBridge guardó la copia en el correo web.",
+	"O MailBridge encontrou a cópia no webmail.":
+		"MailBridge encontró la copia en el correo web.",
+	"O MailBridge não conseguiu confirmar a cópia no webmail.":
+		"MailBridge no pudo confirmar la copia en el correo web.",
+	"O provedor informou a entrega.": "El proveedor informó de la entrega.",
+	"O provedor informou atraso na entrega.":
+		"El proveedor informó de un retraso en la entrega.",
+	"Aviso de devolução recebido.": "Aviso de devolución recibido.",
+	"Resposta detectada na INBOX.": "Respuesta detectada en INBOX.",
+	"Confirmação de exibição recebida por e-mail (MDN).":
+		"Confirmación de visualización recibida por correo (MDN).",
+	"A imagem de rastreamento foi carregada.":
+		"Se cargó la imagen de seguimiento.",
+	"Linha do tempo": "Cronología",
+	"ID do envio": "ID del envío",
+	"Entrega informada": "Entrega notificada",
+	"Entrega em atraso": "Entrega retrasada",
+	"A consulta de entregas ficou incompleta. O monitor tentará novamente.":
+		"La consulta de entregas quedó incompleta. El monitor lo intentará de nuevo.",
+	Devolvido: "Devuelto",
+	"Sinal de abertura": "Señal de apertura",
+	"Resposta recebida": "Respuesta recibida",
+	"O MailBridge identifica respostas e avisos de entrega, atraso ou devolução na INBOX.":
+		"MailBridge identifica respuestas y avisos de entrega, retraso o devolución en INBOX.",
+	"Filtrar envios por status": "Filtrar envíos por estado",
+	"Todos os status": "Todos los estados",
+	"Sem resposta detectada": "Sin respuesta detectada",
+	"Com resposta": "Con respuesta",
+	"Com sinal de abertura": "Con señal de apertura",
+	"Só aceite SMTP": "Solo aceptación SMTP",
+	Entregues: "Entregados",
+	"Em atraso": "Con retraso",
+	"Recusados ou devolvidos": "Rechazados o devueltos",
+	"Recusado pelo SMTP": "Rechazado por SMTP",
+	"O servidor SMTP recusou o envio.": "El servidor SMTP rechazó el envío.",
+	"Envios não confirmados": "Envíos sin confirmar",
+	"Até 500 envios pelo MailBridge em horário local. O aceite pelo SMTP não garante a entrega ao destinatário.":
+		"Hasta 500 envíos por MailBridge en hora local. La aceptación del servidor SMTP no garantiza la entrega al destinatario.",
+	"Buscar no histórico de envios": "Buscar en el historial de envíos",
+	"E-mail, assunto ou agente": "Correo, asunto o agente",
+	"Nenhum envio corresponde à busca.": "Ningún envío coincide con la búsqueda.",
+	"Nenhum envio registrado.": "No hay envíos registrados.",
+	"Mostrar mais envios": "Mostrar más envíos",
+	"Assunto não registrado": "Asunto no registrado",
+	De: "De",
+	Para: "Para",
+	Agente: "Agente",
+	"Envio com aprovação": "Envío con aprobación",
+	"Envio direto": "Envío directo",
+	Resposta: "Respuesta",
+	"Aceito pelo SMTP": "Aceptado por el servidor SMTP",
+	"Envio não confirmado": "Envío sin confirmar",
+	"Cópia salva em Enviados": "Copia guardada en Enviados",
+	"Cópia já existente em Enviados": "La copia ya estaba en Enviados",
+	"Cópia em Enviados não confirmada": "Copia en Enviados sin confirmar",
+	"Sem registro da cópia": "Sin registro de la copia",
+	"O servidor SMTP aceitou o e-mail. Não foi possível confirmar a cópia em Enviados. Confira o webmail sem reenviar a mensagem.":
+		"El servidor SMTP aceptó el correo. No se pudo confirmar la copia en Enviados. Revisa el correo web sin volver a enviar el mensaje.",
+	"O servidor SMTP aceitou o e-mail. A cópia está em Enviados.":
+		"El servidor SMTP aceptó el correo. La copia está en Enviados.",
 	"Sem operações registradas.": "No hay operaciones registradas.",
 	Falha: "Error",
 	"Aviso de conexão": "Aviso de conexión",

@@ -32,10 +32,12 @@ import {
 	virtualKey,
 } from "./agent-access";
 import { applyImapChange } from "./decisions";
+import { listSentEmails } from "./sent-emails";
 
 import { resumo } from "../../packages/core/public";
 import type { mailboxes } from "./mailboxes";
 import type { TenantContext, Sender } from "./context";
+import { SmtpRejected, submit } from "./submission";
 
 // Both automatic and queued changes must match the complete preview.
 function verifyPreview(
@@ -104,7 +106,12 @@ export function toolsFor(
 		);
 	}
 
-	async function preparar(name: string, args, [c]: Mailbox[]) {
+	async function preparar(
+		name: string,
+		args,
+		[c]: Mailbox[],
+		onAttempt: () => void,
+	) {
 		if (!c?.smtp) throw Error();
 		const virtual = virtualKey(agent, c.id);
 		const dados = args.uid
@@ -169,14 +176,29 @@ export function toolsFor(
 					live,
 				);
 			const ready = { ...draft, attachments };
+			let sentCopy;
 			try {
-				await extras.send(credentials, ready);
-			} catch {
+				sentCopy = await submit(
+					{ tenant, repo, uso },
+					live,
+					c,
+					ready,
+					credentials,
+					extras.send,
+					name,
+					onAttempt,
+				);
+			} catch (error) {
+				if (error instanceof SmtpRejected) throw error;
 				throw new OrganizationError(
 					"Envio SMTP não confirmado. Confira a caixa antes de repetir. Não reenvie automaticamente.",
 				);
 			}
-			return { id: draft.id, estado: "Envio aceito pelo servidor SMTP" };
+			return {
+				id: draft.id,
+				estado: "Envio aceito pelo servidor SMTP",
+				sentCopy,
+			};
 		}
 		await repo.change(tenant, (state) => {
 			const live = state.agentes.find((a) => a.id === agent.id);
@@ -301,12 +323,6 @@ export function toolsFor(
 						.map(([key]) => key),
 				}),
 			}));
-		if (
-			name === "propor_envio" ||
-			name === "propor_resposta" ||
-			directNames.has(name)
-		)
-			return preparar(name, args, allowed);
 		const [c] = allowed;
 		if (!c) throw Error();
 		const virtual = virtualKey(agent, c.id);
@@ -337,6 +353,8 @@ export function toolsFor(
 				sha256: args.sha256,
 			});
 		}
+		if (name === "listar_envios")
+			return repo.agentSends(tenant, ownerId, agent.id, c.id);
 		if (name === "estado_proposta") {
 			const pending = (await repo.read(tenant)).fila.find(
 				(d) => d.id === args.id,
@@ -368,6 +386,7 @@ export function toolsFor(
 				id: args.id,
 				status: receipt.status,
 				replacementId: receipt.replacementId,
+				sentCopy: receipt.sentCopy,
 			};
 		}
 		if (name === "listar_pastas") {
@@ -411,6 +430,7 @@ export function toolsFor(
 	async function execute(name: string, input: unknown) {
 		const spec = tools.get(name);
 		let mailbox: Mailbox | undefined;
+		let attempted = false;
 		let finish: ((success: boolean) => Promise<unknown>) | undefined;
 		try {
 			await uso.consumir("agente", agent.id, undefined, ownerId);
@@ -445,6 +465,7 @@ export function toolsFor(
 						? "envios"
 						: spec.readOnly &&
 								name !== "listar_pastas" &&
+								name !== "listar_envios" &&
 								name !== "estado_proposta"
 							? "consultas"
 							: undefined;
@@ -456,16 +477,24 @@ export function toolsFor(
 					category,
 				);
 			}
-			const data = await run(name, args, allowed, automatic);
+			const data =
+				name === "propor_envio" ||
+				name === "propor_resposta" ||
+				directNames.has(name)
+					? await preparar(name, args, allowed, () => {
+							attempted = true;
+						})
+					: await run(name, args, allowed, automatic);
 			if (directNames.has(name) || automatic) {
 				// A late audit failure cannot undo an accepted SMTP send or IMAP move.
 				const ok = !data.parcial;
 				await finish?.(ok).catch(() =>
 					console.error("Erro ao contabilizar operação", data.id),
 				);
-				await registrar(name, mailbox, ok).catch(() =>
-					console.error("Erro ao registrar operação", data.id),
-				);
+				if (!attempted)
+					await registrar(name, mailbox, ok).catch(() =>
+						console.error("Erro ao registrar operação", data.id),
+					);
 				return {
 					content: [{ type: "text" as const, text: JSON.stringify(data) }],
 				};
@@ -488,15 +517,19 @@ export function toolsFor(
 					))
 			)
 				throw Error();
+			const result =
+				name === "listar_envios"
+					? listSentEmails(data, allowed[0], [agent, fresh, current], args)
+					: data;
 			await finish?.(true);
 			finish = undefined;
 			await registrar(name, mailbox, true);
 			return {
-				content: [{ type: "text" as const, text: JSON.stringify(data) }],
+				content: [{ type: "text" as const, text: JSON.stringify(result) }],
 			};
 		} catch (e) {
 			await finish?.(false).catch(() => {});
-			if (!(e instanceof Limite))
+			if (!attempted && !(e instanceof Limite))
 				await registrar(name, mailbox, false).catch(() => {});
 			return {
 				isError: true,

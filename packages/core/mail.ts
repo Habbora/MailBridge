@@ -8,17 +8,22 @@ import {
 import { ImapFlow } from "imapflow";
 import { imapCapabilities } from "./imap-capabilities";
 import { resolveFolderRoles } from "./folder-roles";
-import type { FolderRoles } from "./models";
+import type { FolderRoles, Mailbox } from "./models";
 import { mailEndpoint } from "./mail-endpoint";
 import { scanInbox } from "./alerts";
+import { scanDelivery } from "./delivery-scan";
 import { attachments, readText } from "./message";
 import { envelope, search, SearchError } from "./search";
 import { folderName, isChange } from "./tools";
-export async function consultar(
-	{ host, email, usuario, senha, access_token }: any,
-	op,
-	args,
-) {
+export async function imapClient({
+	host,
+	email,
+	usuario,
+	senha,
+	access_token,
+}: Pick<Mailbox, "host" | "email" | "usuario" | "senha"> & {
+	access_token?: string;
+}) {
 	const client = new ImapFlow({
 		...(await mailEndpoint(host)),
 		port: 993,
@@ -34,6 +39,11 @@ export async function consultar(
 		socketTimeout: 30000,
 	});
 	client.on("error", () => {});
+	return client;
+}
+
+export async function consultar(account, op, args) {
+	const client = await imapClient(account);
 	try {
 		return await lerCaixa(client, op, args);
 	} finally {
@@ -176,8 +186,22 @@ export async function lerCaixa(client, action, args: any[] = []) {
 				return options.pasta !== undefined || conta
 					? { ...status, ...folder, recursosImap: imapCapabilities(client) }
 					: status;
-			if (action === "monitor")
-				return await scanInbox(client, status, args[0], args[1]);
+			if (action === "monitor") {
+				const inbox = args[1]
+					? await scanInbox(client, status, args[0], args[1])
+					: status;
+				if (!args[2]) return inbox;
+				try {
+					return {
+						...inbox,
+						deliveryOk: true,
+						delivery: await scanDelivery(client, status, args[2].cursor),
+					};
+				} catch {
+					// Keep ordinary alerts working and retry the same range next cycle.
+					return { ...inbox, deliveryOk: false };
+				}
+			}
 			if (action === "buscar")
 				return {
 					...status,

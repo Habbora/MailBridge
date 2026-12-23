@@ -3,7 +3,8 @@ import { randomBytes, createHash } from "node:crypto";
 import nodemailer from "nodemailer";
 import { mailEndpoint } from "./mail-endpoint";
 import { hash, token } from "./crypto";
-import type { Language } from "./models";
+import type { DeliveryHeaders, Language, SentCopy } from "./models";
+import { saveSentCopy } from "./sent-copy";
 
 import { publicOrigin } from "./origin";
 const redirect_uri =
@@ -228,9 +229,18 @@ export async function renovar(account) {
 		refresh_token: account.refresh_token,
 	});
 }
-export async function enviar(c, draft) {
+export async function enviar(
+	c,
+	draft,
+	saveSent = false,
+	onAccepted?: (at: string) => Promise<void>,
+): Promise<SentCopy | void> {
+	const server = await mailEndpoint(c.smtp);
+	const date = new Date();
+	const { raw, messageId } = await buildEmail(c.email, draft, undefined, date);
+	const delivery: DeliveryHeaders | undefined = draft.delivery;
 	const transport = nodemailer.createTransport({
-		...(await mailEndpoint(c.smtp)),
+		...server,
 		port: c.porta,
 		secure: c.porta === 465,
 		requireTLS: true,
@@ -245,36 +255,104 @@ export async function enviar(c, draft) {
 			: { user: c.usuario || c.email, pass: c.senha },
 	});
 	try {
-		const raw = await composeEmail(c.email, draft);
 		await transport.sendMail({
 			from: c.email,
 			raw,
 			envelope: { from: c.email, to: [draft.para] },
+			// Nodemailer only applies these parameters if EHLO advertised DSN.
+			...(delivery && {
+				dsn: {
+					id: delivery.envelopeId,
+					return: "headers" as const,
+					notify: ["success", "failure", "delay"],
+					recipient: draft.para,
+				},
+			}),
 		});
+		if (onAccepted) {
+			try {
+				await onAccepted(new Date().toISOString());
+			} catch {
+				console.error("Falha ao persistir o aceite SMTP");
+			}
+		}
 	} finally {
-		transport.close();
+		try {
+			transport.close();
+		} catch {
+			// A cleanup error cannot change the SMTP result.
+		}
+	}
+	// Never turn an accepted delivery into a retry, even on IMAP errors.
+	if (saveSent) {
+		// Viewing a copy we append ourselves must not count as a recipient open.
+		// Compose it only when the provider has no copy of its own.
+		const copy = delivery?.trackOpens
+			? async () =>
+					(
+						await buildEmail(
+							c.email,
+							{
+								...draft,
+								delivery: {
+									...delivery,
+									trackOpens: false,
+									pixelToken: undefined,
+								},
+							},
+							undefined,
+							date,
+						)
+					).raw
+			: raw;
+		return saveSentCopy(c, copy, messageId).catch(() => "unconfirmed" as const);
 	}
 }
 
-export async function composeEmail(
+function trackingParts(from: string, text: string, delivery?: DeliveryHeaders) {
+	if (!delivery) return {};
+	const { messageId, trackOpens, pixelToken } = delivery;
+	if (!trackOpens) return { messageId };
+	const headers = { "Disposition-Notification-To": from };
+	if (!publicOrigin || !pixelToken || !/^[a-f0-9]{64}$/.test(pixelToken))
+		return { messageId, headers };
+	const escaped = text
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replace(/\r\n?|\n/g, "<br>");
+	return {
+		messageId,
+		headers,
+		html: `<div>${escaped}</div><img alt="" width="1" height="1" src="${publicOrigin}/api/open/${pixelToken}.gif">`,
+	};
+}
+
+async function buildEmail(
 	from: string,
 	draft,
 	limit = Number(process.env.SMTP_MAX_BYTES ?? 25 * 1024 ** 2),
+	date?: Date,
 ) {
-	const raw = await new MailComposer({
+	const message = new MailComposer({
 		disableFileAccess: true,
 		disableUrlAccess: true,
 		attachments: draft.attachments,
+		date,
 		from,
 		to: draft.para,
 		subject: draft.assunto,
 		text: draft.texto,
+		...trackingParts(from, draft.texto, draft.delivery),
 		inReplyTo: draft.referencia,
 		references: draft.referencia,
-	})
-		.compile()
-		.build();
+	}).compile();
+	const raw = await message.build();
 
 	if (!Number.isSafeInteger(limit) || raw.length > limit) throw Error();
-	return raw;
+	return { raw, messageId: message.messageId() };
+}
+
+export async function composeEmail(from: string, draft, limit?: number) {
+	return (await buildEmail(from, draft, limit)).raw;
 }

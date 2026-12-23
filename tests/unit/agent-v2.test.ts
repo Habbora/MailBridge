@@ -83,7 +83,7 @@ test("MCP com 3 caixas, escopos individuais e envio direto separado das proposta
 				requestInit: { headers: { Authorization: "Bearer " + chave } },
 			}),
 		);
-		expect((await client.listTools()).tools).toHaveLength(25);
+		expect((await client.listTools()).tools).toHaveLength(26);
 		const call = (name: string, args = {}) =>
 			client.callTool({ name, arguments: args });
 		const data = JSON.stringify(await call("list_accounts"));

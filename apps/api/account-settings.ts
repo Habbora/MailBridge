@@ -178,6 +178,10 @@ export async function editAccount(
 			current.host !== candidate.host
 		)
 			delete current.avisos;
+		if (changed || !candidate.smtp) {
+			delete current.trackOpens;
+			delete current.openGeneration;
+		}
 		Object.assign(current, candidate, {
 			usuario: candidate.usuario,
 			smtp: candidate.smtp,

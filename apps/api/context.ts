@@ -1,6 +1,11 @@
 import type { Repository } from "../../packages/db";
 import type { controle } from "../../packages/core/control";
-import type { Draft, Mailbox } from "../../packages/core/models";
+import type {
+	DeliveryHeaders,
+	Draft,
+	Mailbox,
+	SentCopy,
+} from "../../packages/core/models";
 export interface TenantContext {
 	tenant: string;
 	repo: Repository;
@@ -19,5 +24,8 @@ export type Sender = (
 	account: AccountInput,
 	draft: Draft & {
 		attachments?: { filename: string; contentType: string; content: Buffer }[];
+		delivery?: DeliveryHeaders;
 	},
-) => Promise<void>;
+	saveSent?: boolean,
+	onAccepted?: (at: string) => Promise<void>,
+) => Promise<SentCopy | void>;

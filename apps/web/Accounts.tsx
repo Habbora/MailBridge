@@ -120,6 +120,13 @@ export function Accounts({
 							<small>
 								{c.monitor ? date(c.monitor.quando) : t("Aguardando monitor")}
 							</small>
+							{c.monitor?.deliveryOk === false && (
+								<p className="text-xs text-amber-800">
+									{t(
+										"A consulta de entregas ficou incompleta. O monitor tentará novamente.",
+									)}
+								</p>
+							)}
 						</div>
 						<span
 							className={c.monitor?.ok ? "text-teal-700" : "text-amber-700"}
@@ -166,6 +173,54 @@ export function Accounts({
 								{t("Desconectar")}
 							</Button>
 						</div>
+						{(c.smtp || c.trackOpens) && (
+							<div className="w-full rounded-lg bg-slate-50 px-3 py-2">
+								<label className="check">
+									<input
+										type="checkbox"
+										checked={!!c.trackOpens}
+										disabled={busy || controls.isFetching}
+										aria-label={t("Acompanhar aberturas em {email}", {
+											email: c.email,
+										})}
+										aria-describedby={"aberturas-" + c.id}
+										onChange={(event) =>
+											run("rastreamento", {
+												conta: c.id,
+												ativo: event.target.checked,
+											})
+										}
+									/>
+									{t("Acompanhar aberturas")}
+								</label>
+								<div
+									id={"aberturas-" + c.id}
+									className="mt-1 space-y-1 text-xs leading-relaxed text-slate-600"
+								>
+									<p>
+										{data.trackingPixel
+											? t(
+													"Ao ativar, os próximos e-mails pedirão confirmação de leitura e incluirão uma imagem de rastreamento.",
+												)
+											: t(
+													"Ao ativar, os próximos e-mails só pedirão confirmação de leitura. A imagem de rastreamento exige uma URL pública HTTPS.",
+												)}
+									</p>
+									{data.trackingPixel && (
+										<p>
+											{t(
+												"Imagens podem ser bloqueadas ou carregadas automaticamente, inclusive na cópia em Enviados. Esse sinal não comprova leitura.",
+											)}
+										</p>
+									)}
+									<p>
+										{t(
+											"Ao desativar, o MailBridge deixa de registrar novas aberturas, inclusive de mensagens anteriores.",
+										)}
+									</p>
+								</div>
+							</div>
+						)}
 						<Recovery conta={c.id} />
 					</article>
 				))}

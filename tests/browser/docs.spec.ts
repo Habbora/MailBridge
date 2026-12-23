@@ -109,13 +109,14 @@ test("documentação pública isolada do painel e do backend", async ({
 			).toBe(true);
 			await narrow();
 			await page.goto(root + "/mcp");
-			await expect(page.locator("article")).toHaveCount(22);
+			await expect(page.locator("article")).toHaveCount(catalog.length);
+			await expect(page.locator("main")).toContainText("sentCopy");
 			for (const term of ["propose_reply", "afterUid", "read_message"]) {
 				await page.getByRole("searchbox").fill(term);
 				await expect(page.locator("article:visible")).toHaveCount(1);
 			}
 			await page.getByRole("searchbox").clear();
-			await expect(page.locator("article:visible")).toHaveCount(22);
+			await expect(page.locator("article:visible")).toHaveCount(catalog.length);
 			const snippets = await page.locator("pre code").allTextContents();
 			const ids = new Set<number>();
 			for (const s of snippets.slice(1)) {
@@ -135,7 +136,7 @@ test("documentação pública isolada do painel e do backend", async ({
 			await expect(page).toHaveURL(url + "/docs/es/mcp");
 		}
 		const schema = await (await request.get(url + "/docs/tools.json")).json();
-		expect(schema.tools).toHaveLength(22);
+		expect(schema.tools).toHaveLength(catalog.length);
 		expect(schema.tools).toEqual(describeTools(permissions));
 		const guide = await request.get(url + "/llms.txt");
 		expect(guide.headers()["content-type"]).toContain("text/plain");

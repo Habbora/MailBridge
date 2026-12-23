@@ -155,6 +155,43 @@ export function app(
 			"/*",
 			async ({ request: req, server }) => {
 				const url = new URL(req.url);
+				// Public, credential-free image. A mail client may supply a different
+				// Origin. Never use its cookies, IP, user agent or referrer.
+				if (
+					(req.method === "GET" || req.method === "HEAD") &&
+					url.pathname.startsWith("/api/open/")
+				) {
+					const match = /^\/api\/open\/([a-f0-9]{64})\.gif$/.exec(url.pathname);
+					if (
+						req.method === "GET" &&
+						match &&
+						publicOrigin &&
+						url.host === new URL(publicOrigin).host
+					) {
+						try {
+							await common.consumir("open", "global", 600);
+							await repo.recordOpen(match[1]);
+						} catch {
+							// Every request gets the same image, including expired links.
+						}
+					}
+					return new Response(
+						req.method === "GET"
+							? Buffer.from(
+									"R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+									"base64",
+								)
+							: null,
+						{
+							headers: {
+								"Content-Type": "image/gif",
+								"Cache-Control": "private, no-store, max-age=0",
+								"X-Content-Type-Options": "nosniff",
+								"Referrer-Policy": "no-referrer",
+							},
+						},
+					);
+				}
 				if (
 					url.pathname !== "/api/attachments/upload" &&
 					req.body &&
