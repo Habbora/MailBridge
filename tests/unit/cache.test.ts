@@ -1,7 +1,168 @@
 import { test, expect } from "bun:test";
 import Redis from "ioredis-mock";
 import { controle, Limite } from "../../packages/core/control";
+import { limitFailure } from "../../packages/core/mcp-errors";
 import { token } from "../../packages/core/crypto";
+test("criação e movimento compartilham uma janela móvel e o agente recebe os 11 segundos restantes", async () => {
+	const redis = new Redis();
+	let now = 0;
+	const c = controle(
+		redis,
+		token(),
+		token(),
+		{
+			...process.env,
+			PROPOSTAS_POR_MINUTO: "5",
+		},
+		() => now,
+	);
+	try {
+		for (let i = 0; i < 5; i++) await c.consumir("proposta", "agent");
+		now = 49_000;
+		const limit = await c.consumir("proposta", "agent").catch((e) => e);
+		expect(limit).toBeInstanceOf(Limite);
+		const result = limitFailure(limit, "create_folder");
+		expect(result.structuredContent).toMatchObject({
+			scope: "writes",
+			code: "RATE_LIMITED",
+			retryAfterSeconds: 11,
+			retryable: true,
+		});
+		expect(result.content[0].text).toContain("11 seconds");
+		await c.consumir("proposta", "other");
+		now = 60_000;
+		await c.consumir("proposta", "agent");
+		expect(c.resumo().bloqueios).toBe(1);
+	} finally {
+		redis.disconnect();
+	}
+});
+
+test("limites opcionais separam movimentos e criação dentro do teto de escritas", async () => {
+	const redis = new Redis();
+	let now = 0;
+	const c = controle(
+		redis,
+		token(),
+		token(),
+		{
+			...process.env,
+			PROPOSTAS_POR_MINUTO: "5",
+			MOVIMENTACOES_POR_MINUTO: "3",
+			CRIACOES_POR_MINUTO: "1",
+		},
+		() => now,
+	);
+	const write = (op: string) =>
+		c.consumir("proposta", "agent", undefined, "owner", op);
+	try {
+		for (let i = 0; i < 3; i++) await write("mover_mensagens");
+		now = 49_000;
+		await expect(write("mover_mensagens")).rejects.toMatchObject({
+			scope: "moves",
+			segundos: 11,
+		});
+		await write("criar_pasta");
+		await expect(write("criar_pasta")).rejects.toMatchObject({
+			scope: "folderCreation",
+			segundos: 60,
+		});
+		await write("salvar_rascunho");
+		await expect(write("salvar_rascunho")).rejects.toMatchObject({
+			scope: "writes",
+			segundos: 11,
+		});
+		await expect(write("criar_pasta")).rejects.toMatchObject({
+			scope: "folderCreation",
+			segundos: 60,
+		});
+		now = 60_000;
+		await write("mover_mensagens");
+	} finally {
+		redis.disconnect();
+	}
+});
+
+test("o mesmo conjunto de cinco UIDs em lote deixa espaço para criar uma pasta", async () => {
+	const redis = new Redis();
+	async function simulate(groups: number[][]) {
+		let now = 0,
+			calls = 0,
+			wait = 0;
+		const moved: number[] = [];
+		const c = controle(
+			redis,
+			token(),
+			token(),
+			{
+				...process.env,
+				PROPOSTAS_POR_MINUTO: "5",
+				MOVIMENTACOES_POR_MINUTO: "0",
+				CRIACOES_POR_MINUTO: "0",
+			},
+			() => now,
+		);
+		const call = (tool: string) => {
+			calls++;
+			return c.consumir("proposta", "agent", undefined, "owner", tool);
+		};
+		for (const uids of groups) {
+			await call("mover_mensagens");
+			moved.push(...uids);
+		}
+		now = 49_000;
+		try {
+			await call("criar_pasta");
+		} catch (e) {
+			if (!(e instanceof Limite)) throw e;
+			wait = e.segundos;
+			now += wait * 1000;
+			await call("criar_pasta");
+		}
+		return { moved, calls, wait };
+	}
+	try {
+		const moved = [1, 2, 3, 4, 5];
+		expect(await simulate(moved.map((uid) => [uid]))).toEqual({
+			moved,
+			calls: 7,
+			wait: 11,
+		});
+		expect(await simulate([moved])).toEqual({ moved, calls: 2, wait: 0 });
+	} finally {
+		redis.disconnect();
+	}
+});
+
+test("um bloqueio IMAP após a prévia não executa o movimento", async () => {
+	const redis = new Redis();
+	let now = 0,
+		moves = 0;
+	const c = controle(
+		redis,
+		token(),
+		token(),
+		{
+			...process.env,
+			IMAP_POR_MINUTO: "1",
+		},
+		() => now,
+	);
+	try {
+		const move = () =>
+			c.consultar("box", "mover_mensagens", [], () => ++moves, false);
+		await c.consultar("box", "mover_mensagens", [], () => "preview", false);
+		now = 49_000;
+		await expect(move()).rejects.toMatchObject({ scope: "imap", segundos: 11 });
+		expect(moves).toBe(0);
+		now = 60_000;
+		await move();
+		expect(moves).toBe(1);
+	} finally {
+		redis.disconnect();
+	}
+});
+
 test("cache, consultas simultâneas e bloqueios não compartilham métricas entre donos", async () => {
 	const redis = new Redis();
 	const c = controle(redis, token(), token());

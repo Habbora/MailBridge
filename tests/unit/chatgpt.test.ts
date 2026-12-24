@@ -214,7 +214,11 @@ test("OAuth mantém a automação de cada autorização separada ao renovar o to
 			return (await pair.json()).refresh_token;
 		};
 		const previous = await grant();
-		const next = await grant({ autoApagar: true, autoMover: false });
+		const next = await grant({
+			autoApagar: true,
+			autoMover: false,
+			criarPastas: "automatica",
+		});
 		const before = await list();
 		expect(before).toHaveLength(2);
 		for (const agent of before) {
@@ -259,7 +263,9 @@ test("OAuth mantém a automação de cada autorização separada ao renovar o to
 						"organize",
 						"trash",
 						"restore",
-						...(refresh_token === next ? ["autoTrash"] : []),
+						...(refresh_token === next
+							? ["autoTrash", "autoCreateFolder"]
+							: []),
 					].sort(),
 				);
 			} finally {

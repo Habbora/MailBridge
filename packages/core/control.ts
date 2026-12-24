@@ -1,23 +1,50 @@
 import type Redis from "ioredis";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { vault } from "./crypto";
+// Commit both windows together. A rejected operation must not consume a slot
+// in the other window. Return the longest wait and the window that caused it.
 const slide = `
-local k=KEYS[1]
 local now=tonumber(ARGV[1])
-redis.call('ZREMRANGEBYSCORE',k,'-inf',now-60000)
-if redis.call('ZCARD',k)>=tonumber(ARGV[2]) then
- local oldest=redis.call('ZRANGE',k,0,0,'WITHSCORES')
- return math.ceil((tonumber(oldest[2])+60000-now)/1000)
+local wait=0
+local window=0
+for i,k in ipairs(KEYS) do
+ redis.call('ZREMRANGEBYSCORE',k,'-inf',now-60000)
+ local offset=redis.call('ZCARD',k)-tonumber(ARGV[2+i])
+ if offset>=0 then
+  local oldest=redis.call('ZRANGE',k,offset,offset,'WITHSCORES')
+  local seconds=math.ceil((tonumber(oldest[2])+60000-now)/1000)
+  if seconds>wait then wait=seconds window=i end
+ end
 end
-redis.call('ZADD',k,now,ARGV[3])
-redis.call('PEXPIRE',k,60000)
-return 0`;
-import { createHash } from "node:crypto";
+if wait~=0 then return {wait,window} end
+for _,k in ipairs(KEYS) do
+ redis.call('ZADD',k,now,ARGV[2])
+ redis.call('PEXPIRE',k,60000)
+end
+return {0,0}`;
+
+const scopes = {
+	agente: "mcp",
+	proposta: "writes",
+	criar_pasta: "folderCreation",
+	mover_mensagens: "moves",
+	conta: "imap",
+	simultaneas: "concurrency",
+	smtp: "smtp",
+	http: "http",
+	invalido: "http",
+	mcp: "httpGlobal",
+} as const;
+type LimitScope =
+	(typeof scopes)[keyof typeof scopes] | "monthly" | "reservation" | "other";
 
 export class Limite extends Error {
-	constructor(public segundos: number) {
+	constructor(
+		public readonly segundos: number,
+		public readonly scope: LimitScope = "other",
+		public readonly category?: "queries" | "changes" | "sentEmails",
+	) {
 		super("Limite de uso atingido. Tente novamente em " + segundos + " s.");
-		this.segundos = segundos;
 	}
 }
 
@@ -32,9 +59,9 @@ export function controle(
 	const { open, seal } = vault(key);
 	const prefix = "habbora:" + tenant + ":";
 	const cachePrefix = prefix + randomUUID() + ":";
-	function numero(nome, padrao, max) {
+	function numero(nome, padrao, max, min = 1) {
 		const n = Number(env[nome] ?? padrao);
-		if (!Number.isSafeInteger(n) || n < 1 || n > max)
+		if (!Number.isSafeInteger(n) || n < min || n > max)
 			throw Error("Valor inválido para " + nome);
 		return n;
 	}
@@ -45,6 +72,10 @@ export function controle(
 		simultaneas: numero("IMAP_SIMULTANEAS", 8, 64),
 		ttl: numero("CACHE_SEGUNDOS", 20, 300),
 	};
+	const writeCaps = new Map([
+		["mover_mensagens", numero("MOVIMENTACOES_POR_MINUTO", 0, 100, 0)],
+		["criar_pasta", numero("CRIACOES_POR_MINUTO", 0, 100, 0)],
+	]);
 	const cache = new Map(),
 		pendentes = new Map(),
 		ativos = new Map();
@@ -72,27 +103,36 @@ export function controle(
 		proximaLimpeza = t + 1000;
 		for (const [k, v] of cache) if (v.ate <= t) remover(k);
 	}
-	function bloquear(s, ownerId: string) {
+	function bloquear(s: number, ownerId: string, tipo: string) {
 		activity(ownerId).bloqueios++;
-		throw new Limite(s);
+		throw new Limite(
+			s,
+			Object.hasOwn(scopes, tipo)
+				? scopes[tipo as keyof typeof scopes]
+				: "other",
+		);
 	}
 	async function consumir(
 		tipo: string,
 		id: string,
 		max = limites[tipo],
 		ownerId = tenant,
+		operation?: string,
 	) {
-		const wait = Number(
-			await redis.eval(
-				slide,
-				1,
-				prefix + tipo + ":" + id,
-				String(agora()),
-				String(max),
-				randomUUID(),
-			),
-		);
-		if (wait > 0) bloquear(wait, ownerId);
+		const cap = tipo === "proposta" && operation && writeCaps.get(operation);
+		const keys = [prefix + tipo + ":" + id];
+		if (cap) keys.push(prefix + tipo + ":" + operation + ":" + id);
+		const [wait, window] = (await redis.eval(
+			slide,
+			keys.length,
+			...keys,
+			String(agora()),
+			randomUUID(),
+			String(max),
+			...(cap ? [String(cap)] : []),
+		)) as [number, number];
+		if (wait > 0)
+			bloquear(wait, ownerId, window === 2 && operation ? operation : tipo);
 	}
 	function remover(k) {
 		bytes -= cache.get(k).size;
@@ -137,7 +177,8 @@ export function controle(
 			return pendentes.get(k).promise;
 		}
 		const n = ativos.get(id) ?? 0;
-		if (shared.active >= limites.simultaneas || n >= 2) bloquear(1, ownerId);
+		if (shared.active >= limites.simultaneas || n >= 2)
+			bloquear(1, ownerId, "simultaneas");
 
 		ativos.set(id, n + 1);
 		shared.active++;

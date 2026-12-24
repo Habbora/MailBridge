@@ -18,6 +18,12 @@ const base: BoxPermissions = {
 	autoEnviar: false,
 };
 const pending = "Awaiting approval in the dashboard";
+const newsletter = "Newsletters e Ofertas";
+const approveFolder = {
+	aprovar: true,
+	operacao: "criar_pasta",
+	autorizarPasta: true,
+};
 const batch = { folder: "INBOX", uidValidity: "42", uids: [7, 9] };
 const validity = (path: string) => (path === "INBOX" ? 42n : 84n);
 
@@ -25,6 +31,9 @@ test("automação exige permissão básica e é opcional para tokens antigos", (
 	expect(boxPermissions.safeParse(base).success).toBeTrue();
 	for (const change of [
 		{ organizar: false, autoMover: true },
+		{ organizar: false, criarPastas: "automatica" },
+		{ criarPastas: true },
+		{ criarPastas: "qualquer" },
 		{ apagar: false, autoApagar: true },
 		{ autoMover: "false" },
 		{ autoApagar: 1 },
@@ -41,6 +50,10 @@ async function setup() {
 	const simulation = {
 		changeSubject: false,
 		partial: false,
+		lists: 0,
+		confirmCreation: true,
+		beforeCreate: async () => {},
+		afterCreate: async () => {},
 		beforeWrite: async () => {},
 	};
 	const s = await fixture(async (account, op, args) => {
@@ -50,6 +63,12 @@ async function setup() {
 			async connect() {},
 			async logout() {},
 			async list() {
+				simulation.lists++;
+				if (
+					op === "criar_pasta" &&
+					(args[0] as { confirmar?: boolean }).confirmar
+				)
+					await simulation.beforeCreate();
 				return [
 					{ path: "INBOX" },
 					{ path: "Arquivo" },
@@ -60,7 +79,8 @@ async function setup() {
 			},
 			async mailboxCreate(path: string) {
 				created.push(path);
-				return { path, created: true };
+				await simulation.afterCreate();
+				return simulation.confirmCreation ? { path, created: true } : undefined;
 			},
 			async status(path: string) {
 				return { path, uidValidity: validity(path) };
@@ -146,6 +166,14 @@ async function setup() {
 		expect(item?.type).toBe("text");
 		return error ? item.text : JSON.parse(item.text);
 	}
+	async function deniedCreation(account: string, folder: string, code: string) {
+		const result = await client.callTool({
+			name: "create_folder",
+			arguments: { account, folder },
+		});
+		expect(result.isError).toBeTrue();
+		expect(result.structuredContent).toMatchObject({ code, retryable: false });
+	}
 	async function stop() {
 		await client.close();
 		await s.stop();
@@ -154,6 +182,7 @@ async function setup() {
 		connect,
 		post,
 		call,
+		deniedCreation,
 		state,
 		usage,
 		moves,
@@ -165,6 +194,205 @@ async function setup() {
 		stop,
 	};
 }
+
+test("criar e autorizar inclui só o novo destino e mantém os UIDs do MOVE em lote", async () => {
+	const s = await setup();
+	try {
+		const [account] = await s.connect({
+			...base,
+			autoMover: true,
+			criarPastas: "aprovacao",
+			lixeiraVirtual: true,
+		});
+		const [box] = await s.call("list_accounts");
+		expect(box.permissions).toContain("proposeFolderCreation");
+		expect(box.permissions).not.toContain("autoCreateFolder");
+		const propose = () =>
+			s.call("create_folder", { account, folder: newsletter });
+		const [{ id, status, preview }, duplicate] = await Promise.all([
+			propose(),
+			propose(),
+		]);
+		expect(status).toBe(pending);
+		expect(preview).toMatchObject({ account, folder: newsletter });
+		expect(duplicate.id).toBe(id);
+		expect(s.simulation.lists).toBe(0);
+		const { fila } = await s.post("estado", { screen: "approvals" });
+		expect(fila).toHaveLength(1);
+		expect(fila[0]).toMatchObject({
+			id,
+			autorizarPasta: true,
+			dados: { conta: account, pasta: newsletter },
+		});
+		const move = { ...batch, account, destination: newsletter };
+		await s.call("move_messages", move, true);
+		await s.post(
+			"decidir",
+			{ id, aprovar: true, operacao: "criar_pasta" },
+			400,
+		);
+		expect(s.created).toEqual([]);
+		expect(s.moves).toEqual([]);
+		expect((await s.usage()).used.alteracoes).toBe(0);
+		const before = (await s.state()).agentes[0].pastas![account];
+		expect(before).not.toContain(newsletter);
+
+		await s.post("decidir", { id, ...approveFolder });
+		await s.post("decidir", { id, ...approveFolder }, 400);
+		expect(s.created).toEqual([newsletter]);
+		expect((await s.state()).agentes[0].pastas![account]).toEqual([
+			...before,
+			newsletter,
+		]);
+		expect((await s.usage()).used.alteracoes).toBe(1);
+		const { folders } = await s.call("list_folders", { account });
+		expect(folders).toContainEqual({ folder: newsletter });
+		expect(await s.call("move_messages", move)).toMatchObject({
+			...move,
+			destinationUidValidity: "84",
+			newUids: [
+				{ uid: 7, newUid: 17 },
+				{ uid: 9, newUid: 19 },
+			],
+			partial: false,
+		});
+		expect(s.moves).toEqual([{ account, range: "7,9", path: newsletter }]);
+		expect((await s.state()).fila).toHaveLength(0);
+		expect((await s.usage()).used.alteracoes).toBe(2);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
+test("criação automática é restrita por caixa e caminho, sem alterar o modo legado", async () => {
+	const s = await setup();
+	try {
+		const [account, off, legacy] = await s.connect(
+			{ ...base, criarPastas: "automatica" },
+			{ ...base, criarPastas: "desativada", autoMover: true },
+			base,
+		);
+		const boxes = await s.call("list_accounts");
+		const permissions = (id: string) =>
+			boxes.find((box) => box.id === id).permissions;
+		expect(permissions(account)).toContain("autoCreateFolder");
+		expect(permissions(off)).not.toContain("autoCreateFolder");
+		expect(permissions(off)).toContain("folderCreationDisabled");
+		expect(permissions(legacy)).not.toContain("proposeFolderCreation");
+		await s.deniedCreation(off, "Nova", "FOLDER_CREATION_DISABLED");
+		await s.deniedCreation(legacy, newsletter, "FOLDER_NOT_AUTHORIZED");
+		await s.deniedCreation(account, newsletter, "FOLDER_NOT_AUTHORIZED");
+		expect(s.simulation.lists).toBe(0);
+		const proposal = await s.call("create_folder", {
+			account: legacy,
+			folder: "Nova",
+		});
+		expect(proposal.status).toBe(pending);
+		expect(s.created).toEqual([]);
+		const result = await s.call("create_folder", { account, folder: "Nova" });
+		expect(result).toMatchObject({
+			account,
+			folder: "Nova",
+			operation: "create_folder",
+			status: "Folder created",
+		});
+		expect(result.id).toBeString();
+		expect(result).not.toHaveProperty("newUids");
+		expect(s.created).toEqual(["Nova"]);
+		expect((await s.state()).fila.map((d) => d.id)).toEqual([proposal.id]);
+		expect((await s.usage()).used.alteracoes).toBe(1);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
+test("CREATE sem confirmação e conflito posterior têm erros distintos e não repetem a gravação", async () => {
+	const s = await setup();
+	try {
+		const [account] = await s.connect({ ...base, criarPastas: "automatica" });
+		s.simulation.confirmCreation = false;
+		await s.deniedCreation(account, "Nova", "OPERATION_UNCONFIRMED");
+		await s.deniedCreation(account, "Nova", "FOLDER_ALREADY_EXISTS");
+		expect(s.created).toEqual(["Nova"]);
+		expect((await s.state()).fila).toHaveLength(0);
+		expect((await s.usage()).used.alteracoes).toBe(0);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
+test("pastas reservadas, limite de caminhos e revogação antes do CREATE bloqueiam a gravação", async () => {
+	const s = await setup();
+	try {
+		const [account] = await s.connect({
+			...base,
+			criarPastas: "aprovacao",
+			lixeiraVirtual: true,
+		});
+		for (const folder of ["MBVault-protegida", "Trash/Itens", "Lixeira"]) {
+			await s.call("create_folder", { account, folder }, true);
+		}
+		expect((await s.state()).fila).toHaveLength(0);
+		const { id } = await s.call("create_folder", {
+			account,
+			folder: newsletter,
+		});
+		await s.repo.change(s.tenant, (state) => {
+			state.agentes[0].pastas![account] = Array.from(
+				{ length: 100 },
+				(_, i) => `Arquivo-${i}`,
+			);
+		});
+		await s.deniedCreation(account, "Outra", "FOLDER_LIMIT_REACHED");
+		await s.post("decidir", { id, ...approveFolder }, 400);
+		await s.repo.change(s.tenant, (state) => {
+			state.agentes[0].pastas![account].pop();
+		});
+		s.simulation.beforeCreate = async () => {
+			await s.repo.change(s.tenant, (state) => {
+				state.agentes[0].permissoes![account].criarPastas = "desativada";
+			});
+		};
+		await s.post("decidir", { id, ...approveFolder }, 502);
+		expect((await s.state()).agentes[0].permissoes![account].criarPastas).toBe(
+			"desativada",
+		);
+		expect(s.created).toEqual([]);
+		expect((await s.usage()).used.alteracoes).toBe(0);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
+
+test("criação incerta ou autorização perdida depois do CREATE não libera acesso", async () => {
+	const s = await setup();
+	try {
+		const [account] = await s.connect({ ...base, criarPastas: "aprovacao" });
+		const approve = async (folder: string) => {
+			const { id } = await s.call("create_folder", { account, folder });
+			await s.post("decidir", { id, ...approveFolder }, 502);
+			await s.post("decidir", { id, ...approveFolder }, 400);
+			const { folders } = await s.call("list_folders", { account });
+			expect(folders).not.toContainEqual({ folder });
+			expect((await s.state()).agentes[0].pastas![account]).not.toContain(
+				folder,
+			);
+		};
+		s.simulation.confirmCreation = false;
+		await approve("Incerta");
+		s.simulation.confirmCreation = true;
+		s.simulation.afterCreate = async () => {
+			await s.repo.change(s.tenant, (state) => {
+				state.agentes[0].permissoes![account].criarPastas = "desativada";
+			});
+		};
+		await approve(newsletter);
+		expect(s.created).toEqual(["Incerta", newsletter]);
+		expect((await s.state()).fila).toHaveLength(0);
+	} finally {
+		await s.stop();
+	}
+}, 30000);
 
 test("o mesmo token move em A, descarta em B e só restaura após aprovação", async () => {
 	const s = await setup();

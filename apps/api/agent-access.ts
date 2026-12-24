@@ -7,6 +7,7 @@ import {
 } from "../../packages/core/tools";
 import { reservedPath, trashAlias, trashPath } from "../../packages/core/trash";
 import { hash } from "../../packages/core/crypto";
+import { McpProblem } from "../../packages/core/mcp-errors";
 export function permissionsFor(agent: Agent, conta?: string): Permissions {
 	const legacy = {
 		ler: !!agent.ler,
@@ -33,12 +34,23 @@ export function permissionsFor(agent: Agent, conta?: string): Permissions {
 		editar: list.some((p) => p.rascunhos && p.apagar),
 		autoEnviar: list.some((p) => p.enviar && p.autoEnviar),
 		autoMover: list.some((p) => p.organizar && p.autoMover === true),
+		proporCriacaoPasta: list.some(
+			(p) => p.organizar && p.criarPastas === "aprovacao",
+		),
+		autoCriarPasta: list.some(
+			(p) => p.organizar && p.criarPastas === "automatica",
+		),
+		criacaoDesativada:
+			list.some((p) => p.organizar) &&
+			list.every((p) => !p.organizar || p.criarPastas === "desativada"),
 		autoApagar: list.some((p) => p.apagar && p.autoApagar === true),
 		gerenciar: !!agent.gerenciar,
 	};
 }
 // Aggregated capabilities describe the catalog, never a grant to execute a change.
 export function automaticChange(agent: Agent, name: string, conta: string) {
+	if (conta && name === "criar_pasta")
+		return permissionsFor(agent, conta).autoCriarPasta === true;
 	if (!conta || (name !== "mover_mensagens" && name !== "mover_para_lixeira"))
 		return false;
 	const p = permissionsFor(agent, conta);
@@ -65,6 +77,11 @@ export function foldersFor(agent: Agent, conta: string) {
 	if (p.apagar || p.restaurar) visible.push(trashAlias);
 	return visible;
 }
+// A pending proposal can name an unlisted path. It never makes it visible
+// to reads, moves or attachments, which always use foldersFor().
+export function needsFolderGrant(agent: Agent, conta: string, pasta: string) {
+	return !(agent.pastas?.[conta] ?? ["INBOX"]).includes(pasta);
+}
 export function checkAccess(
 	agent: Agent | undefined,
 	name: string,
@@ -75,7 +92,22 @@ export function checkAccess(
 	if (name === "contas" || managerNames.has(name)) return;
 	if (!args.conta) throw Error();
 	const permissions = permissionsFor(agent, args.conta);
-	if (!catalog(permissions).has(name)) throw Error();
+	if (!catalog(permissions).has(name)) {
+		if (name === "criar_pasta")
+			throw new McpProblem("FOLDER_CREATION_DISABLED");
+		throw Error();
+	}
+	if (name === "criar_pasta") {
+		const path = args.pasta;
+		if (
+			!path ||
+			reservedPath(path) ||
+			trashPath(path, agent.especiais?.[args.conta]?.lixeira)
+		)
+			throw new McpProblem("FOLDER_NOT_AUTHORIZED");
+		if (/[\u202a-\u202e\u2066-\u2069]/u.test(path))
+			throw new McpProblem("INVALID_FOLDER_PATH");
+	}
 	if (
 		name === "mover_mensagens" &&
 		[args.pasta, args.destino].some(
@@ -122,9 +154,20 @@ export function checkAccess(
 		name === "enviar_email"
 	)
 		return;
-	if (!folders.includes(args.pasta ?? "INBOX")) throw Error();
+	if (
+		name === "criar_pasta" &&
+		permissions.proporCriacaoPasta &&
+		args.pasta &&
+		needsFolderGrant(agent, args.conta, args.pasta)
+	) {
+		if ((agent.pastas?.[args.conta]?.length ?? 1) >= 100)
+			throw new McpProblem("FOLDER_LIMIT_REACHED");
+		return;
+	}
+	if (!folders.includes(args.pasta ?? "INBOX"))
+		throw new McpProblem("FOLDER_NOT_AUTHORIZED");
 	if (args.destino !== undefined && !folders.includes(args.destino))
-		throw Error();
+		throw new McpProblem("FOLDER_NOT_AUTHORIZED");
 	if (name === "buscar" && args.texto !== undefined && !permissions.ler)
 		throw Error();
 }

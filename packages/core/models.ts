@@ -66,6 +66,8 @@ export type BoxPermissions = {
 	ler: boolean;
 	anexos: boolean;
 	organizar: boolean;
+	// Missing on existing grants: only pre-authorized paths, with review.
+	criarPastas?: "desativada" | "aprovacao" | "automatica";
 	apagar: boolean;
 	restaurar: boolean;
 	lixeiraVirtual: boolean;
@@ -141,6 +143,7 @@ export type AttachmentInfo = {
 	sha256: string;
 };
 export interface ImapProposal {
+	autorizarPasta?: true;
 	filesInfo?: AttachmentInfo[];
 	ownerId?: string;
 	virtual?: string;

@@ -154,13 +154,23 @@ export function platformStore(
 					AND period=${period} AND category=${category} AND expires>now()) AS pending`,
 			);
 			if (counts.used + counts.pending >= plan[category]) {
-				const err = new Limite(counts.used >= plan[category] ? seconds : 30);
-				err.message =
-					counts.used >= plan[category]
-						? "Franquia mensal de " +
-							categoryLabels[category].toLowerCase() +
-							" esgotada. Consulte sua assinatura no MailBridge."
-						: "Há operações em andamento usando o saldo da franquia. Tente novamente em instantes.";
+				const exhausted = counts.used >= plan[category];
+				const err = new Limite(
+					exhausted ? seconds : 30,
+					exhausted ? "monthly" : "reservation",
+					(
+						{
+							consultas: "queries",
+							alteracoes: "changes",
+							envios: "sentEmails",
+						} as const
+					)[category],
+				);
+				err.message = exhausted
+					? "Franquia mensal de " +
+						categoryLabels[category].toLowerCase() +
+						" esgotada. Consulte sua assinatura no MailBridge."
+					: "Há operações em andamento usando o saldo da franquia. Tente novamente em instantes.";
 				throw err;
 			}
 			await tx.execute(sql`INSERT INTO platform_reservations(id,tenant,subscriber,period,category)

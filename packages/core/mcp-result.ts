@@ -42,12 +42,16 @@ const permissions = new Map(
 		editar: "editDrafts",
 		autoEnviar: "autoSend",
 		autoMover: "autoMove",
+		autoCriarPasta: "autoCreateFolder",
+		proporCriacaoPasta: "proposeFolderCreation",
+		criacaoDesativada: "folderCreationDisabled",
 		autoApagar: "autoTrash",
 	}),
 );
 const states = new Map(
 	Object.entries({
 		"Aguardando aprovação no painel": "Awaiting approval in the dashboard",
+		"Pasta criada.": "Folder created",
 		"Envio aceito pelo servidor SMTP": "Accepted by the SMTP server",
 		[moveStates.accepted]: "Move accepted by the IMAP server",
 		[moveStates.partial]:
@@ -205,7 +209,7 @@ const errors = new Map(
 			"Pending operations are using the remaining allowance. Try again shortly.",
 	}),
 );
-function englishError(message: string) {
+export function englishError(message: string) {
 	const rate = /^Limite de uso atingido\. Tente novamente em (\d+) s\.$/.exec(
 		message,
 	);
@@ -235,7 +239,10 @@ export function englishResult(result: CallToolResult): CallToolResult {
 		...result,
 		content: result.content.map((item) => {
 			if (item.type !== "text") return item;
-			if (result.isError) return { ...item, text: englishError(item.text) };
+			if (result.isError)
+				return result.structuredContent?.code
+					? item
+					: { ...item, text: englishError(item.text) };
 			return {
 				...item,
 				text: JSON.stringify(translate(JSON.parse(item.text))),

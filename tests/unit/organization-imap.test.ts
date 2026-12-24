@@ -115,6 +115,68 @@ const transfer = {
 	uidValidity: "42",
 	uids: [4],
 };
+test("ImapFlow preserva o nome com espaços e distingue CREATE aceito, existente e negado", async () => {
+	const folder = "Newsletters e Ofertas";
+	const sent: string[] = [];
+	let response = "OK created";
+	let buffer = "";
+	const server = Bun.listen({
+		hostname: "127.0.0.1",
+		port: 0,
+		socket: {
+			open(socket) {
+				buffer = "";
+				socket.write("* PREAUTH [CAPABILITY IMAP4rev1] ready\r\n");
+			},
+			data(socket, bytes) {
+				const lines = (buffer + bytes.toString()).split("\r\n");
+				buffer = lines.pop()!;
+				for (const line of lines) {
+					const [tag, ...parts] = line.split(" ");
+					const cmd = parts.join(" ");
+					if (cmd === "CAPABILITY") socket.write("* CAPABILITY IMAP4rev1\r\n");
+					if (cmd === 'LIST "" ""')
+						socket.write('* LIST (\\Noselect) "/" ""\r\n');
+					else if (cmd.startsWith("LIST "))
+						socket.write('* LIST () "/" "INBOX"\r\n');
+					if (cmd === "LOGOUT") socket.write("* BYE test\r\n");
+					const create = cmd.startsWith("CREATE ");
+					if (create) sent.push(cmd);
+					socket.write(
+						tag + " " + (create ? response : "OK completed") + "\r\n",
+					);
+				}
+			},
+		},
+	});
+	const previa = { conta: "caixa", pasta: folder };
+	const run = () =>
+		lerCaixa(
+			new ImapFlow({
+				host: "127.0.0.1",
+				port: server.port,
+				secure: false,
+				doSTARTTLS: false,
+				logger: false,
+				disableAutoIdle: true,
+				socketTimeout: 3000,
+			}),
+			"criar_pasta",
+			[{ ...previa, previa, confirmar: true, validar: async () => true }],
+		);
+	try {
+		expect(await run()).toEqual({ ...previa, estado: "Pasta criada." });
+		response = "NO [ALREADYEXISTS] private detail";
+		await expect(run()).rejects.toMatchObject({
+			code: "FOLDER_ALREADY_EXISTS",
+		});
+		response = "NO [NOPERM] private detail";
+		await expect(run()).rejects.toMatchObject({ code: "IMAP_CREATE_DENIED" });
+		expect(sent).toEqual(Array(3).fill('CREATE "Newsletters e Ofertas"'));
+	} finally {
+		server.stop(true);
+	}
+}, 12000);
 const approval = { confirmar: true, validar: async () => true };
 
 type Folder = {
@@ -183,6 +245,28 @@ test("movimentação comum não usa lixeira por nome, marca, configuração ou s
 		}),
 	).rejects.toThrow("lixeira");
 	expect(manual.opened).toEqual([]);
+});
+
+test("a criação não usa a lixeira real nem filhas de pastas reservadas", async () => {
+	const { client } = server([
+		{ path: "Descarte", delimiter: ":", specialUse: "\\Trash" },
+	]);
+	let writes = 0;
+	client.mailboxCreate = async (path) => {
+		writes++;
+		return { path: String(path), created: true };
+	};
+	for (const pasta of [
+		"Descarte:Boletins",
+		"Lixeira:Boletins",
+		"MBVault-reservada:Boletins",
+	]) {
+		const previa = { conta: "caixa", pasta };
+		await expect(
+			organize(client, "criar_pasta", { ...previa, previa, ...approval }),
+		).rejects.toThrow();
+	}
+	expect(writes).toBe(0);
 });
 
 test("revalida as marcações e o MOVE nativo durante a execução", async () => {

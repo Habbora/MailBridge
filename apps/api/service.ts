@@ -9,6 +9,7 @@ import type Redis from "ioredis";
 import { z } from "zod";
 import type { Repository } from "../../packages/db";
 import { controle, Limite } from "../../packages/core/control";
+import { limitFailure } from "../../packages/core/mcp-errors";
 import { fluxo, enviar } from "../../packages/core/providers";
 import { consultar } from "../../packages/core/mail";
 import { toolsFor } from "./agent-tools";
@@ -507,11 +508,20 @@ export function app(
 							{ erro: "Confira os campos.", motivo: "configuracao" },
 							400,
 						);
-					if (e instanceof Limite)
+					if (e instanceof Limite) {
+						const details =
+							internal || url.pathname === "/mcp"
+								? limitFailure(e, undefined, "http").structuredContent
+								: undefined;
 						return Response.json(
-							{ erro: e.message, aguarde: e.segundos },
+							{
+								erro: details?.suggestedAction ?? e.message,
+								aguarde: e.segundos,
+								...details,
+							},
 							{ status: 429, headers: { "Retry-After": String(e.segundos) } },
 						);
+					}
 					return json(
 						{
 							erro:

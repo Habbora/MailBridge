@@ -14,9 +14,17 @@ import { address } from "./message";
 import { imapCapabilities } from "./imap-capabilities";
 import { resolveFolderRoles } from "./folder-roles";
 import type { FolderRoles, ImapProposal } from "./models";
+import type { McpProblemCode } from "./mcp-errors";
 import { folderName, isChange, moveStates, recipient } from "./tools";
 
-export class OrganizationError extends Error {}
+export class OrganizationError extends Error {
+	constructor(
+		message: string,
+		public readonly code?: McpProblemCode,
+	) {
+		super(message);
+	}
+}
 type Source = { conta: string; pasta: string; uidValidity: string };
 export type OrganizationPreview = {
 	conta: string;
@@ -55,13 +63,18 @@ const draft = z.object({
 });
 const ids = z.array(z.number().int().positive().max(4294967295)).min(1).max(50);
 
-function check(ok: unknown, message: string): asserts ok {
-	if (!ok) throw new OrganizationError(message);
+function check(
+	ok: unknown,
+	message: string,
+	code?: McpProblemCode,
+): asserts ok {
+	if (!ok) throw new OrganizationError(message, code);
 }
 function path(client: ImapFlow, name?: string): asserts name is string {
 	check(
 		name && folderName.safeParse(name).success && name.trim(),
 		"Informe a pasta exata.",
+		"INVALID_FOLDER_PATH",
 	);
 	// ImapFlow normalizes INBOX and prepends the namespace if omitted.
 	const prefix = client.namespace?.prefix;
@@ -69,6 +82,7 @@ function path(client: ImapFlow, name?: string): asserts name is string {
 		name === "INBOX" ||
 			(name.toUpperCase() !== "INBOX" && (!prefix || name.startsWith(prefix))),
 		"Use o caminho completo retornado por listar_pastas, incluindo o prefixo.",
+		"INVALID_FOLDER_PATH",
 	);
 }
 function flag(flags: Set<string> | undefined, value: string) {
@@ -76,19 +90,25 @@ function flag(flags: Set<string> | undefined, value: string) {
 		flags && [...flags].some((f) => f.toLowerCase() === value.toLowerCase())
 	);
 }
-function newFolder(client: ImapFlow, list: ListResponse[], name: string) {
-	check(!list.some((item) => item.path === name), "A pasta já existe.");
+function newFolder(
+	client: ImapFlow,
+	list: ListResponse[],
+	name: string,
+	delimiter?: string | null,
+) {
+	check(
+		!list.some((item) => item.path === name),
+		"A pasta já existe.",
+		"FOLDER_ALREADY_EXISTS",
+	);
 	// Some servers implicitly create every missing parent during CREATE.
 	const prefix = client.namespace?.prefix ?? "";
-	const delimiter =
-		client.namespace?.delimiter === undefined
-			? list[0]?.delimiter
-			: client.namespace.delimiter;
 	if (!delimiter) return;
 	const parts = name.slice(prefix.length).split(delimiter);
 	check(
 		parts.every((part) => part.trim()),
 		"Caminho de pasta inválido.",
+		"INVALID_FOLDER_PATH",
 	);
 	let path = prefix;
 	for (const part of parts.slice(0, -1)) {
@@ -100,6 +120,7 @@ function newFolder(client: ImapFlow, list: ListResponse[], name: string) {
 				!flag(parent.flags, "\\NonExistent") &&
 				!flag(parent.flags, "\\Noinferiors"),
 			"A pasta pai precisa existir e aceitar subpastas.",
+			"INVALID_FOLDER_PATH",
 		);
 		path += delimiter;
 	}
@@ -245,16 +266,25 @@ async function checkedFolders(client: ImapFlow, action: string, args: Args) {
 		"Confira as pastas de rascunhos e lixeira autorizadas e as marcações do servidor.",
 	);
 	if (action === "criar_pasta") {
-		if (virtual)
-			check(
-				!trashPath(
-					pasta,
-					especiais?.lixeira,
-					client.namespace?.delimiter ?? undefined,
-				) && !all.some((f) => f.path === pasta),
-				"Pasta indisponível.",
-			);
-		newFolder(client, list, pasta);
+		// Exclude the real trash and its descendants even when the provider
+		// uses a localized special-use path or a nonstandard delimiter.
+		const delimiter =
+			client.namespace?.delimiter === undefined
+				? all.find((row) => row.delimiter)?.delimiter
+				: client.namespace.delimiter;
+		const hidden = hiddenTrash(all, especiais?.lixeira);
+		check(
+			!trashPath(pasta, especiais?.lixeira, delimiter ?? undefined) &&
+				!hidden.has(pasta),
+			"Pasta indisponível.",
+			"FOLDER_NOT_AUTHORIZED",
+		);
+		newFolder(
+			client,
+			all.filter((item) => !hidden.has(item.path)),
+			pasta,
+			delimiter,
+		);
 		return;
 	}
 	let create: string | undefined;
@@ -389,10 +419,32 @@ async function operate(
 			if (!write) return preview;
 			compare(args.previa, preview);
 			await authorize(args);
-			const created = await client.mailboxCreate(pasta);
+			const created = await client
+				.mailboxCreate(pasta)
+				.catch((error: unknown) => {
+					if (
+						error &&
+						typeof error === "object" &&
+						"serverResponseCode" in error &&
+						error.serverResponseCode === "NOPERM"
+					)
+						throw new OrganizationError(
+							"O servidor IMAP negou a criação. Confira a permissão de criar pastas no provedor.",
+							"IMAP_CREATE_DENIED",
+						);
+					throw error;
+				});
+			// ImapFlow returns created:false for ALREADYEXISTS, including a
+			// concurrent CREATE after LIST. Never grant access on that response.
+			check(
+				created?.created !== false,
+				"A pasta já existe.",
+				"FOLDER_ALREADY_EXISTS",
+			);
 			check(
 				created?.created && created.path === pasta,
 				"Criação não confirmada. Consulte listar_pastas.",
+				"OPERATION_UNCONFIRMED",
 			);
 			return { ...preview, estado: "Pasta criada." };
 		}
@@ -515,6 +567,7 @@ async function operate(
 			throw new OrganizationError("Dados inválidos para a operação IMAP.");
 		throw new OrganizationError(
 			"O servidor não confirmou a operação IMAP. Verifique as pastas antes de repetir.",
+			args.confirmar ? "OPERATION_UNCONFIRMED" : undefined,
 		);
 	}
 }

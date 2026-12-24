@@ -31,7 +31,12 @@ test("API e MCP em servidores separados validam o acesso independentemente", asy
 			contas: [{ id }],
 		} = await (await post("/api/estado")).json();
 		const { chave } = await (
-			await post("/api/agente", { nome: "teste", contas: [id], ler: false })
+			await post("/api/agente", {
+				nome: "teste",
+				contas: [id],
+				ler: false,
+				organizar: true,
+			})
 		).json();
 		const endpoint = new URL("/mcp", transport.url);
 		expect((await fetch(endpoint, { method: "POST" })).status).toBe(401);
@@ -48,6 +53,23 @@ test("API e MCP em servidores separados validam o acesso independentemente", asy
 			arguments: { account: id },
 		});
 		expect(JSON.stringify(response.content)).toContain("uidNext");
+		const create = (args: Record<string, unknown>) =>
+			client.callTool({ name: "create_folder", arguments: args });
+		const folder = "Newsletters e Ofertas";
+		const malformed = await create({ account: id, folder, extra: "secret" });
+		expect(malformed.structuredContent).toMatchObject({
+			stage: "validation",
+			code: "INVALID_ARGUMENT",
+			retryable: false,
+		});
+		expect(JSON.stringify(malformed)).not.toContain("secret");
+		const denied = await create({ account: id, folder });
+		expect(denied.structuredContent).toMatchObject({
+			stage: "api",
+			code: "FOLDER_NOT_AUTHORIZED",
+			retryable: false,
+		});
+		expect(JSON.stringify(denied)).not.toContain(folder);
 		expect(
 			(
 				await (
@@ -60,6 +82,16 @@ test("API e MCP em servidores separados validam o acesso independentemente", asy
 			).isError,
 		).toBe(true);
 		expect((await post("/api/estado", {}, chave)).status).toBe(401);
+		let blocked = await fetch(endpoint, { method: "POST" });
+		for (let i = 0; i < 15 && blocked.status === 401; i++)
+			blocked = await fetch(endpoint, { method: "POST" });
+		expect(blocked.status).toBe(429);
+		expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+		expect(await blocked.json()).toMatchObject({
+			scope: "http",
+			code: "RATE_LIMITED",
+			retryAfterSeconds: Number(blocked.headers.get("retry-after")),
+		});
 	} finally {
 		await client.close();
 		await transport.stop(true);

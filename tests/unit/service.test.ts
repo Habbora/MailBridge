@@ -143,6 +143,10 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 			const limite = await call("status", { account: a.id });
 			assert.equal(limite.isError, true);
 			assert.match(limite.content[0].text, /Rate limit/);
+			assert.equal(limite.structuredContent.code, "RATE_LIMITED");
+			assert.equal(limite.structuredContent.scope, "mcp");
+			assert.equal(limite.structuredContent.retryable, true);
+			assert(limite.structuredContent.retryAfterSeconds > 0);
 			const { agentes } = await (await post("estado")).json();
 			await post("remover", { id: agentes[0].id });
 			assert.equal((await post("mcp", {}, chave)).status, 401);
@@ -152,6 +156,12 @@ test("API, MCP, isolamento, cotas, cache e decisão única", async () => {
 		const bloqueio = await post("mcp", {}, "invalido");
 		assert.equal(bloqueio.status, 429);
 		assert(Number(bloqueio.headers.get("Retry-After")) > 0);
+		const details = await bloqueio.json();
+		assert.equal(details.scope, "http");
+		assert.equal(
+			details.retryAfterSeconds,
+			Number(bloqueio.headers.get("Retry-After")),
+		);
 		assert.equal((await post("estado")).status, 200);
 		console.log("OK: cofre, autenticação, MCP, isolamento e revogação");
 	} finally {

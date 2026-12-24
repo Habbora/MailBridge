@@ -26,15 +26,21 @@ export function gateway(apiUrl: string) {
 			});
 		try {
 			const auth = await call({});
+			if (auth.status === 429 && auth.headers.has("retry-after"))
+				return new Response(auth.body, {
+					status: 429,
+					headers: {
+						"Content-Type": "application/json",
+						"Retry-After": auth.headers.get("retry-after")!,
+					},
+				});
 			if (!auth.ok)
 				return new Response(null, {
 					status: auth.status,
 					headers:
 						auth.status === 401
 							? { "WWW-Authenticate": challenge(publicOrigin ?? url.origin) }
-							: auth.headers.has("retry-after")
-								? { "retry-after": auth.headers.get("retry-after")! }
-								: {},
+							: {},
 				});
 			return await mcp(
 				req,

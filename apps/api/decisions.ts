@@ -2,7 +2,12 @@ import { resolveFiles, scopeFor } from "./attachments";
 import type { TenantContext, Sender } from "./context";
 import { SmtpRejected, submit } from "./submission";
 import type { mailboxes } from "./mailboxes";
-import { automaticChange, checkAccess, virtualKey } from "./agent-access";
+import {
+	automaticChange,
+	checkAccess,
+	needsFolderGrant,
+	virtualKey,
+} from "./agent-access";
 import {
 	assignedMailbox,
 	sameMailbox,
@@ -33,6 +38,14 @@ function validate(agent: Agent | undefined, draft: Draft | ImapProposal) {
 		)
 			throw Error();
 		checkAccess(agent, draft.operacao, draft.dados, draft.especiais);
+		if (draft.autorizarPasta && draft.operacao !== "criar_pasta") throw Error();
+		if (
+			draft.operacao === "criar_pasta" &&
+			(draft.dados.pasta !== draft.previa.pasta ||
+				!!draft.autorizarPasta !==
+					needsFolderGrant(agent, draft.conta, draft.dados.pasta))
+		)
+			throw Error();
 	} else {
 		checkAccess(agent, draft.pasta ? "propor_resposta" : "propor_envio", draft);
 	}
@@ -68,7 +81,7 @@ export async function applyImapChange(
 	};
 	const attachments = await validar();
 	try {
-		return await query(c, draft.operacao, [
+		const result = await query(c, draft.operacao, [
 			{
 				...draft.dados,
 				getAttachments: () => attachments,
@@ -82,6 +95,18 @@ export async function applyImapChange(
 				},
 			},
 		]);
+		if (
+			draft.operacao === "criar_pasta" &&
+			(result?.estado !== "Pasta criada." ||
+				result.conta !== c.id ||
+				result.pasta !== draft.dados.pasta ||
+				result.parcial)
+		)
+			throw new OrganizationError(
+				"Criação não confirmada. Consulte listar_pastas.",
+				"OPERATION_UNCONFIRMED",
+			);
+		return result;
 	} finally {
 		uso.invalidar(c.id);
 	}
@@ -98,6 +123,7 @@ export function decisions(
 		aprovar: boolean,
 		operacao: string | undefined,
 		ownerId: string,
+		autorizarPasta?: true,
 	) {
 		const initial = await repo.read(tenant);
 		const preview = initial.fila.find((d) => d.id === i);
@@ -110,7 +136,15 @@ export function decisions(
 		const account = initial.contas.find((c) => c.id === preview.conta);
 		if (!owner || !account || !assignedMailbox(tenant, ownerId, owner, account))
 			throw Error();
-		if (aprovar) validate(owner, preview);
+		if (aprovar) {
+			validate(owner, preview);
+			// A client that only knows how to approve CREATE cannot extend a grant.
+			if (
+				autorizarPasta !==
+				("operacao" in preview ? preview.autorizarPasta : undefined)
+			)
+				throw Error();
+		}
 		if (aprovar && !("operacao" in preview))
 			await uso.consumir("smtp", preview.conta, 10, ownerId);
 		const imap = "operacao" in preview;
@@ -194,6 +228,27 @@ export function decisions(
 					ownerId,
 					"approved",
 				);
+				if (draft.autorizarPasta) {
+					// IMAP and the grant store cannot share a transaction. Only a
+					// confirmed CREATE can reach this point. Fail closed on revocation.
+					try {
+						await repo.change(tenant, (state) => {
+							const live = state.agentes.find(
+								(agent) => agent.id === draft.agente,
+							);
+							if (!live || !sameMailbox(tenant, ownerId, live, c, state.contas))
+								throw Error();
+							validate(live, draft);
+							live.pastas ??= {};
+							live.pastas[c.id] ??= ["INBOX"];
+							live.pastas[c.id].push(draft.dados.pasta);
+						});
+					} catch {
+						throw new OrganizationError(
+							"Pasta criada no servidor. Confira o acesso no painel antes de tentar novamente.",
+						);
+					}
+				}
 				await log(!result.parcial);
 				return { resultado: result };
 			}

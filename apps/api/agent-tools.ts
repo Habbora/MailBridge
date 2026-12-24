@@ -12,12 +12,20 @@ import {
 } from "../../packages/core/tools";
 import { z } from "zod";
 import { Limite } from "../../packages/core/control";
+import { englishTool } from "../../packages/core/mcp-english";
+import { englishError } from "../../packages/core/mcp-result";
+import {
+	limitFailure,
+	mcpFailure,
+	McpProblem,
+} from "../../packages/core/mcp-errors";
 import {
 	assignedMailbox,
 	sameMailbox,
 	type Agent,
 	type Mailbox,
 	type ImapProposal,
+	type SentCopy,
 } from "../../packages/core/models";
 import { SearchError } from "../../packages/core/search";
 import {
@@ -28,6 +36,7 @@ import {
 	automaticChange,
 	checkAccess,
 	foldersFor,
+	needsFolderGrant,
 	permissionsFor,
 	virtualKey,
 } from "./agent-access";
@@ -176,7 +185,7 @@ export function toolsFor(
 					live,
 				);
 			const ready = { ...draft, attachments };
-			let sentCopy;
+			let sentCopy: SentCopy;
 			try {
 				sentCopy = await submit(
 					{ tenant, repo, uso },
@@ -220,15 +229,24 @@ export function toolsFor(
 		automatic: boolean,
 	) {
 		if (dados.uids && new Set(dados.uids).size !== dados.uids.length)
-			throw Error();
-		if (dados.pasta === dados.destino) throw Error();
+			throw new OrganizationError("O lote contém UIDs repetidos.");
+		if (dados.pasta === dados.destino)
+			throw new OrganizationError("Escolha uma pasta de destino diferente.");
 		const especiais = agent.especiais?.[c.id];
 		const virtual = virtualKey(agent, c.id);
-		const previa = await query(c, operacao, [
-			{ ...dados, especiais, virtual, de: c.email, confirmar: false },
-		]);
+		const expand =
+			operacao === "criar_pasta" && needsFolderGrant(agent, c.id, dados.pasta);
+		// Never probe an ungranted path on behalf of the agent. The owner
+		// authorizes the exact name before IMAP validation in decisions.ts.
+		if (expand && automatic) throw Error();
+		const previa = expand
+			? { conta: c.id, pasta: dados.pasta }
+			: await query(c, operacao, [
+					{ ...dados, especiais, virtual, de: c.email, confirmar: false },
+				]);
 		verifyPreview(dados, previa, virtual);
 		const proposal: ImapProposal = {
+			...(expand && { autorizarPasta: true }),
 			...(await snapshot(
 				repo.attachments,
 				scopeFor(tenant, ownerId, c.id),
@@ -254,6 +272,14 @@ export function toolsFor(
 				ownerId,
 				"automatic",
 			);
+			if (operacao === "criar_pasta")
+				return {
+					id: proposal.id,
+					estado: result.estado,
+					operacao,
+					conta: c.id,
+					pasta: dados.pasta,
+				};
 			const { accepted, partial: uncertain } = moveStates;
 			if (
 				!result ||
@@ -281,16 +307,35 @@ export function toolsFor(
 				parcial,
 			};
 		}
-		await repo.change(tenant, (state) => {
+		const proposalId = await repo.change(tenant, (state) => {
 			const live = state.agentes.find((a) => a.id === agent.id);
 			checkAccess(live, operacao, dados, especiais);
 			if (
-				state.fila.length >= 100 ||
 				virtualKey(live, c.id) !== virtual ||
 				!sameMailbox(tenant, ownerId, live, c, state.contas)
 			)
 				throw Error();
+			if (operacao === "criar_pasta") {
+				if (
+					expand !== needsFolderGrant(live, c.id, dados.pasta) ||
+					automaticChange(live, operacao, c.id)
+				)
+					throw Error();
+				const existing = state.fila.find(
+					(item) =>
+						"operacao" in item &&
+						item.operacao === operacao &&
+						item.agente === live.id &&
+						item.conta === c.id &&
+						(item.ownerId ?? tenant) === ownerId &&
+						item.dados.pasta === dados.pasta &&
+						!!item.autorizarPasta === expand,
+				);
+				if (existing) return existing.id;
+			}
+			if (state.fila.length >= 100) throw Error();
 			state.fila.push(proposal);
+			return proposal.id;
 		});
 		// The existence of a backing trash folder is private. Keep the full
 		// destination validity only in the stored preview for approval.
@@ -298,7 +343,7 @@ export function toolsFor(
 		if (operacao === "mover_para_lixeira" || operacao === "editar_rascunho")
 			delete publicPreview.destinoUidValidity;
 		return {
-			id: proposal.id,
+			id: proposalId,
 			estado: "Aguardando aprovação no painel",
 			operacao,
 			previa: publicPreview,
@@ -436,12 +481,18 @@ export function toolsFor(
 			await uso.consumir("agente", agent.id, undefined, ownerId);
 			if (!spec) throw Error();
 			if (!spec.readOnly)
-				await uso.consumir("proposta", agent.id, undefined, ownerId);
+				await uso.consumir("proposta", agent.id, undefined, ownerId, name);
 			const args: any = z.object(spec.shape).strict().parse(input);
 			const especiais = agent.especiais?.[args.conta];
 			const fresh = await repo.activeAgent(tenant, agent.id);
 			checkAccess(fresh, name, args, especiais);
 			if ((fresh.ownerId ?? tenant) !== ownerId) throw Error();
+			if (
+				name === "criar_pasta" &&
+				needsFolderGrant(fresh, args.conta, args.pasta) !==
+					needsFolderGrant(agent, args.conta, args.pasta)
+			)
+				throw new McpProblem("FOLDER_NOT_AUTHORIZED");
 			const autoAllowed = automaticChange(agent, name, args.conta);
 			const automatic = autoAllowed && !args.attachmentIds;
 			if (autoAllowed !== automaticChange(fresh, name, args.conta))
@@ -531,20 +582,42 @@ export function toolsFor(
 			await finish?.(false).catch(() => {});
 			if (!attempted && !(e instanceof Limite))
 				await registrar(name, mailbox, false).catch(() => {});
-			return {
-				isError: true,
-				content: [
-					{
-						type: "text" as const,
-						text:
-							e instanceof Limite ||
-							e instanceof SearchError ||
-							e instanceof OrganizationError
-								? e.message
-								: "Confira a permissão para a conta e as pastas, a conexão e os identificadores da mensagem.",
-					},
-				],
-			};
+			const tool = spec ? englishTool(name).name : undefined;
+			if (e instanceof Limite && !attempted) return limitFailure(e, tool);
+			if (e instanceof McpProblem) return mcpFailure(e.code, "api", tool);
+			if (e instanceof SmtpRejected)
+				return mcpFailure("SMTP_REJECTED", "api", tool);
+			if (attempted)
+				return mcpFailure(
+					"OPERATION_UNCONFIRMED",
+					"api",
+					tool,
+					"SMTP delivery was not confirmed. Check the mailbox before trying again. Do not resend automatically.",
+				);
+			if (e instanceof SearchError)
+				return mcpFailure(
+					"SEARCH_FAILED",
+					"api",
+					tool,
+					englishError(e.message),
+				);
+			if (e instanceof OrganizationError)
+				return e.code
+					? mcpFailure(e.code, "imap", tool)
+					: mcpFailure(
+							"ORGANIZATION_FAILED",
+							"imap",
+							tool,
+							englishError(e.message),
+						);
+			if (!spec) return mcpFailure("TOOL_UNAVAILABLE", "api");
+			return mcpFailure(
+				spec.readOnly
+					? "ACCESS_OR_SERVICE_UNAVAILABLE"
+					: "OPERATION_UNCONFIRMED",
+				"api",
+				tool,
+			);
 		}
 	}
 	return { permissions, execute };

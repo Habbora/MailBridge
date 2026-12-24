@@ -30,6 +30,7 @@ export const boxPermissions = z
 		ler: z.boolean(),
 		anexos: z.boolean(),
 		organizar: z.boolean(),
+		criarPastas: z.enum(["desativada", "aprovacao", "automatica"]).optional(),
 		apagar: z.boolean(),
 		restaurar: z.boolean(),
 		lixeiraVirtual: z.boolean(),
@@ -40,6 +41,7 @@ export const boxPermissions = z
 		autoApagar: z.boolean().optional(),
 	})
 	.strict()
+	.refine((p) => !p.criarPastas || p.organizar)
 	.refine((p) => !p.autoMover || p.organizar)
 	.refine((p) => !p.autoApagar || p.apagar)
 	.refine((p) => !p.autoEnviar || p.enviar);

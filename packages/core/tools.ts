@@ -18,6 +18,9 @@ export const capabilities = z.object({
 	editar: z.boolean().optional(),
 	autoEnviar: z.boolean().optional(),
 	autoMover: z.boolean().optional(),
+	autoCriarPasta: z.boolean().optional(),
+	proporCriacaoPasta: z.boolean().optional(),
+	criacaoDesativada: z.boolean().optional(),
 	autoApagar: z.boolean().optional(),
 	gerenciar: z.boolean().optional(),
 	ler: z.boolean(),
@@ -27,11 +30,14 @@ export const capabilities = z.object({
 	rascunhos: z.boolean().default(false),
 });
 export type Permissions = z.infer<typeof capabilities>;
+// Use Unicode escapes in the published JSON schema. Exclude C0, DEL and
+// both IMAP wildcards without imposing an upper bound on Unicode names.
+const folderPattern = "^[^\\u0000-\\u001f\\u007f*%]+$";
 export const folderName = z
 	.string()
 	.min(1)
 	.max(512)
-	.regex(/^[^\x00-\x1f\x7f*%]+$/)
+	.regex(new RegExp(folderPattern))
 	.refine((value) => !!value.trim());
 export const isoTime = z.union([
 	z.iso.datetime({ offset: true }),
@@ -140,10 +146,10 @@ export function catalog(p: Permissions) {
 	}
 	const exact = { ...box, pasta: folderName };
 	const review = "Mostre a prévia ao usuário. Só após aprovação no painel.";
-	if (p.organizar) {
+	if (p.organizar && !p.criacaoDesativada) {
 		add(
 			"criar_pasta",
-			"Propõe criar uma pasta previamente autorizada. " + review,
+			"Cria pastas conforme o modo autorizado para a caixa. Confira as permissões antes de agir.",
 			exact,
 			false,
 		);

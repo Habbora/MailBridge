@@ -4,7 +4,7 @@ const review =
 const sentCopy =
 	" After SMTP acceptance, sentCopy refers only to the Sent folder copy (saved, existing or unconfirmed). Never resend to fix a missing copy.";
 const batch =
-	" Specify 1 to 50 exact UIDs from one folder and an authorized destination.";
+	" Group up to 50 exact UIDs per account, folder, uidValidity and authorized destination. Respect any smaller server limit.";
 function movePolicy(permission: string) {
 	return (
 		batch +
@@ -43,7 +43,7 @@ const tools: Record<string, readonly [string, string]> = {
 	],
 	criar_pasta: [
 		"create_folder",
-		"Propose creating a previously authorized folder." + review,
+		"Check list_accounts for this account. With autoCreateFolder, create a pre-authorized exact path immediately. With proposeFolderCreation, propose a new path for the owner to create and authorize in the dashboard. With folderCreationDisabled, stop. Otherwise only pre-authorized paths may be proposed. Confirm the destination with list_folders before moving. Never repeat an uncertain creation.",
 	],
 	mover_mensagens: [
 		"move_messages",
@@ -153,7 +153,7 @@ const reverse = new Map([...fields].map(([key, value]) => [value, key]));
 export const englishField = (key: string) => fields.get(key) ?? key;
 
 export function internalArguments(args: unknown) {
-	// The SDK validates the public schema strictly before the tool callback.
+	// The MCP server validates the public schema before translating arguments.
 	return Object.fromEntries(
 		Object.entries(args as Record<string, unknown>).map(([key, value]) => [
 			reverse.get(key) ?? key,

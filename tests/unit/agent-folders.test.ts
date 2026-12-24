@@ -193,6 +193,89 @@ function panel(s: Awaited<ReturnType<typeof fixture>>) {
 	return { post, state, mailbox, connect, stop };
 }
 
+test("recusa e conflito de criação não revelam nem autorizam uma pasta de outro agente", async () => {
+	const writes: string[] = [];
+	let lists = 0;
+	const s = await fixture(async (_box, op, args) => {
+		if (op === "status") return { total: 0, uidValidity: "1", uidNext: 1 };
+		return lerCaixa(
+			{
+				async connect() {},
+				async logout() {},
+				async list() {
+					lists++;
+					return ["INBOX", ...writes].map((path) => ({ path }));
+				},
+				async mailboxCreate(path: string) {
+					writes.push(path);
+					return { path, created: true };
+				},
+			},
+			op,
+			args,
+		);
+	});
+	const { mailbox, connect, post, state, stop } = panel(s);
+	try {
+		const account = await mailbox("news@example.org");
+		const grant = {
+			permissoes: {
+				[account]: {
+					ler: true,
+					anexos: false,
+					organizar: true,
+					criarPastas: "aprovacao",
+					apagar: false,
+					restaurar: false,
+					lixeiraVirtual: true,
+					rascunhos: false,
+					enviar: false,
+					autoEnviar: false,
+				},
+			},
+		};
+		const a = await connect([account], grant);
+		const b = await connect([account], grant);
+		const args = { account, folder: "Newsletters e Ofertas" };
+		const rejected = await b.read("create_folder", args);
+		expect(
+			(await post("decidir", { id: rejected.id, aprovar: false })).ok,
+		).toBeTrue();
+		const first = await a.read("create_folder", args);
+		const second = await b.read("create_folder", args);
+		expect(second.id).not.toBe(rejected.id);
+		expect(second.id).not.toBe(first.id);
+		expect(lists).toBe(0);
+		expect(writes).toEqual([]);
+		const approve = (id: string) =>
+			post("decidir", {
+				id,
+				aprovar: true,
+				operacao: "criar_pasta",
+				autorizarPasta: true,
+			});
+		expect((await approve(first.id)).status).toBe(200);
+		expect((await approve(second.id)).status).toBe(502);
+		expect(writes).toEqual([args.folder]);
+		expect((await a.read("list_folders", { account })).folders).toEqual([
+			{ folder: "INBOX" },
+			{ folder: args.folder },
+		]);
+		expect((await b.read("list_folders", { account })).folders).toEqual([
+			{ folder: "INBOX" },
+		]);
+		expect((await b.call("status", args)).isError).toBeTrue();
+		const before = lists;
+		const again = await b.read("create_folder", args);
+		expect(again.status).toBe(rejected.status);
+		expect(again.preview).toEqual(rejected.preview);
+		expect(lists).toBe(before);
+		expect((await state()).fila.map((d) => d.id)).toEqual([again.id]);
+	} finally {
+		await stop();
+	}
+}, 30000);
+
 test("MCP restringe pastas por conta e separa permissões de leitura, organização, rascunhos e envio", async () => {
 	const requests: string[] = [];
 	const s = await fixture(async (box, op, args) => {

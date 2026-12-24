@@ -143,6 +143,13 @@ export function adminRoutes(
 						case "approvals": {
 							const boxes = new Set(db.fila.map((item) => item.conta));
 							const authors = new Set(db.fila.map((item) => item.agente));
+							const grants = new Map<string, Set<string>>();
+							for (const item of db.fila) {
+								if (!("operacao" in item) || !item.autorizarPasta) continue;
+								const ids = grants.get(item.agente) ?? new Set<string>();
+								ids.add(item.conta);
+								grants.set(item.agente, ids);
+							}
 							return json({
 								...base,
 								fila: db.fila,
@@ -156,7 +163,19 @@ export function adminRoutes(
 									})),
 								agentes: db.agentes
 									.filter((a) => authors.has(a.id))
-									.map(({ id, nome }) => ({ id, nome })),
+									.map(({ id, nome, permissoes }) => ({
+										id,
+										nome,
+										...(grants.has(id) &&
+											permissoes && {
+												permissoes: Object.fromEntries(
+													[...grants.get(id)!].map((box) => [
+														box,
+														permissoes[box],
+													]),
+												),
+											}),
+									})),
 							});
 						}
 						case "history":
@@ -407,6 +426,7 @@ export function adminRoutes(
 					aprovar,
 					z.string().optional().parse(body.operacao),
 					ownerId,
+					z.literal(true).optional().parse(body.autorizarPasta),
 				);
 				return json(result, "erro" in result ? 502 : 200);
 			}
