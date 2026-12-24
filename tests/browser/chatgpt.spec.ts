@@ -51,6 +51,8 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await expect(page.getByLabel("Ler corpo das mensagens")).not.toBeChecked();
 		const autoMove = page.getByLabel("Mover entre pastas sem aprovação");
 		const autoTrash = page.getByLabel("Mover para a lixeira sem aprovação");
+		const creation = page.getByLabel("Criação de pastas");
+		await expect(creation).toHaveCount(0);
 		await expect(autoMove).toHaveCount(0);
 		await expect(autoTrash).toHaveCount(0);
 		const trash = page.getByLabel("Apagar (mover para a lixeira)");
@@ -83,6 +85,8 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await all.check();
 		await expect(page.getByLabel("Ler corpo das mensagens")).not.toBeChecked();
 		await page.getByLabel("Criar pastas e mover mensagens").check();
+		await expect(creation).toHaveValue("aprovacao");
+		await creation.selectOption("automatica");
 		await expect(autoMove).not.toBeChecked();
 		await page.getByLabel("Salvar rascunhos sem enviar").check();
 		const draftFolder = page.getByRole("combobox", { name: /Rascunhos/i });
@@ -109,6 +113,7 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		await expect.poll(() => prompts.length).toBe(1);
 		expect(prompts[0]).toContain("teste@example.com");
 		expect(prompts[0]).toContain("Mover para a lixeira sem aprovação");
+		expect(prompts[0]).toContain("Criar pastas autorizadas sem aprovação");
 		expect(prompts[0]).not.toContain("Mover entre pastas");
 		expect(requests).not.toContain(url + "api/oauth/consent");
 		const request = page.waitForRequest(url + "api/oauth/consent");
@@ -123,6 +128,7 @@ test("Conectar ChatGPT pelo navegador sem copiar token MCP", async ({
 		});
 		expect(data.permissoes[data.contas[0]]).toMatchObject({
 			organizar: true,
+			criarPastas: "automatica",
 			autoMover: false,
 			apagar: true,
 			autoApagar: true,

@@ -339,6 +339,14 @@ export function ManagerConnection() {
 												</small>
 											</div>
 										</details>
+										{rights.criarPastas === "automatica" && (
+											<label className="check text-amber-900">
+												<input type="checkbox" required />{" "}
+												{t(
+													"Autorizo o agente a criar pastas nos caminhos indicados sem aprovação no painel.",
+												)}
+											</label>
+										)}
 										{rights.autoMover && (
 											<label className="check text-amber-900">
 												<input type="checkbox" required />{" "}

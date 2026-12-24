@@ -65,6 +65,8 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		await expect(all).toBeChecked({ indeterminate: true });
 		await expect(firstBox.getByLabel("Privado")).not.toBeChecked();
 		await firstBox.getByLabel("Criar pastas e mover mensagens").tap();
+		const creation = "Criação de pastas";
+		await expect(firstBox.getByLabel(creation)).toHaveValue("aprovacao");
 		// A second mailbox exceeds the per-account limit. Never silently truncate it.
 		await page.route(
 			url + "api/pastas",
@@ -96,9 +98,11 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 			hasText: "Pastas de " + second,
 		});
 		await secondPermissions.getByLabel("Criar pastas e mover mensagens").tap();
+		await secondPermissions.getByLabel(creation).selectOption("desativada");
 		const withoutApproval = "Mover entre pastas sem aprovação";
 		await secondPermissions.getByLabel(withoutApproval).tap();
 		await expect(firstBox.getByLabel(withoutApproval)).not.toBeChecked();
+		await expect(firstBox.getByLabel(creation)).toHaveValue("aprovacao");
 		await checkWidth();
 		let message = "";
 		page.once("dialog", (dialog) => {
@@ -116,6 +120,8 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		await expect(
 			page.locator("strong").filter({ hasText: withoutApproval }),
 		).toBeVisible();
+		await expect(page.getByText(/Criar pastas com aprovação/)).toBeVisible();
+		await expect(page.getByText(/Criação de pastas desativada/)).toBeVisible();
 		await client.connect(
 			new StreamableHTTPClientTransport(new URL("mcp", url), {
 				requestInit: { headers: { Authorization: "Bearer " + key } },
@@ -129,7 +135,7 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 			return JSON.parse(part.text);
 		}
 		const accounts = await call("list_accounts");
-		const { id: account } = accounts.find(
+		const { id: account, permissions } = accounts.find(
 			(item: { email: string }) => item.email === email,
 		);
 		const other = accounts.find(
@@ -137,6 +143,9 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		);
 		expect(other.permissions).toContain("autoMove");
 		expect(other.permissions).not.toContain("autoTrash");
+		expect(other.permissions).toContain("folderCreationDisabled");
+		expect(permissions).toContain("proposeFolderCreation");
+		expect(permissions).not.toContain("autoCreateFolder");
 		expect((await call("list_folders", { account: other.id })).folders).toEqual(
 			[{ folder: "INBOX" }],
 		);
@@ -181,6 +190,52 @@ test("celular autoriza pastas, revisa a prévia MCP e aprova a movimentação", 
 		await expect(page.getByText("Nenhuma proposta pendente.")).toBeVisible();
 		expect((await status()).total).toBe(2);
 		await checkWidth();
+
+		const folder = "Newsletters e Ofertas";
+		const create = await call("create_folder", { account, folder });
+		expect((await call("create_folder", { account, folder })).id).toBe(
+			create.id,
+		);
+		const visible = async () =>
+			(await call("list_folders", { account })).folders;
+		expect(await visible()).not.toContainEqual({ folder });
+		await button("Atualizar").tap();
+		await expect(preview).toHaveCount(1);
+		await expect(preview).toContainText("Organizador");
+		await expect(preview).toContainText(email);
+		await expect(preview).toContainText(folder);
+		await expect(preview).toContainText("Mover mensagens com aprovação");
+		await expect(preview).not.toContainText("Ler corpo das mensagens");
+		await checkWidth();
+		const approve = button("Criar e autorizar esta pasta");
+		page.once("dialog", (dialog) => dialog.accept());
+		const accepted = page.waitForResponse(url + "api/decidir");
+		await approve.tap();
+		const creationResponse = await accepted;
+		expect(creationResponse.request().postDataJSON()).toEqual({
+			id: create.id,
+			operacao: "criar_pasta",
+			aprovar: true,
+			autorizarPasta: true,
+		});
+		expect(creationResponse.ok()).toBe(true);
+		await expect(page.getByRole("status")).toContainText("Pasta criada.");
+		await expect(preview).toHaveCount(0);
+		expect(await visible()).toContainEqual({ folder });
+
+		const declined = await call("create_folder", {
+			account,
+			folder: "Recusar",
+		});
+		await button("Atualizar").tap();
+		const rejected = page.waitForResponse(url + "api/decidir");
+		await button("Recusar proposta").tap();
+		expect((await rejected).request().postDataJSON()).toEqual({
+			id: declined.id,
+			aprovar: false,
+		});
+		await expect(preview).toHaveCount(0);
+		expect(await visible()).not.toContainEqual({ folder: "Recusar" });
 	} finally {
 		await client.close();
 		server.kill();

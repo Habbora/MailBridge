@@ -14,6 +14,21 @@ export const readOnly: BoxPermissions = {
 	autoEnviar: false,
 };
 export const envelopes = { ...readOnly, ler: false };
+type CreationMode = NonNullable<BoxPermissions["criarPastas"]>;
+
+export function creationSummary(mode?: CreationMode) {
+	switch (mode) {
+		case "desativada":
+			return t("Criação de pastas desativada");
+		case "aprovacao":
+			return t("Criar pastas com aprovação");
+		case "automatica":
+			return t("Criar pastas autorizadas sem aprovação");
+		default:
+			return t("Criar apenas pastas autorizadas, com aprovação");
+	}
+}
+
 export function BoxEditor({
 	value: p,
 	onChange,
@@ -38,7 +53,7 @@ export function BoxEditor({
 		([k, v]) => p[k as keyof BoxPermissions] === v,
 	);
 	const field = (
-		key: keyof BoxPermissions,
+		key: Exclude<keyof BoxPermissions, "criarPastas">,
 		label: string,
 		disabled = false,
 	) => (
@@ -51,8 +66,10 @@ export function BoxEditor({
 					onChange({
 						...p,
 						[key]: e.target.checked,
-						...(key === "organizar" &&
-							!e.target.checked && { autoMover: false }),
+						...(key === "organizar" && {
+							criarPastas: e.target.checked ? "aprovacao" : undefined,
+							autoMover: false,
+						}),
 						...(key === "apagar" && !e.target.checked && { autoApagar: false }),
 						...(key === "enviar" && !e.target.checked && { autoEnviar: false }),
 						...((key === "apagar" || key === "restaurar") &&
@@ -73,7 +90,11 @@ export function BoxEditor({
 					type="checkbox"
 					checked={all}
 					onChange={(e) =>
-						onChange(e.target.checked ? { ...p, ...full } : envelopes)
+						onChange(
+							e.target.checked
+								? { ...p, ...full, criarPastas: p.criarPastas ?? "aprovacao" }
+								: envelopes,
+						)
 					}
 				/>
 				<strong>{t("Controle total")}</strong>
@@ -82,7 +103,39 @@ export function BoxEditor({
 			{field("anexos", t("Listar e baixar anexos"))}
 			{field("organizar", t("Criar pastas e mover mensagens"))}
 			{p.organizar && (
-				<div className="ml-2 border-l-2 border-teal-500 pl-3">
+				<div className="ml-2 grid min-w-0 gap-2 border-l-2 border-teal-500 pl-3">
+					<label>
+						{t("Criação de pastas")}
+						<select
+							value={p.criarPastas ?? "aprovacao"}
+							onChange={(e) =>
+								onChange({
+									...p,
+									criarPastas: e.target.value as CreationMode,
+								})
+							}
+						>
+							<option value="desativada">{t("Desativada")}</option>
+							<option value="aprovacao">{t("Com aprovação")}</option>
+							<option value="automatica">{t("Automática")}</option>
+						</select>
+					</label>
+					{p.criarPastas === "automatica" ? (
+						<p
+							role="alert"
+							className="rounded-md bg-amber-50 p-2 text-xs text-amber-950"
+						>
+							{t(
+								"O agente pode criar pastas sem aprovação apenas nos caminhos exatos que você incluir em Pastas.",
+							)}
+						</p>
+					) : p.criarPastas !== "desativada" ? (
+						<small>
+							{t(
+								"O agente pode sugerir novos nomes. Ao aprovar no painel, você cria a pasta e autoriza o acesso do agente.",
+							)}
+						</small>
+					) : null}
 					{field("autoMover", t("Mover entre pastas sem aprovação"))}
 				</div>
 			)}

@@ -35,6 +35,19 @@ export const en: Record<string, string> = {
 		"Operation not confirmed. Check the mailbox before trying again.",
 	"Movimentação aceita pelo servidor.": "The server accepted the move.",
 	"Pasta criada.": "Folder created.",
+	"Pasta criada no servidor. Confira o acesso no painel antes de tentar novamente.":
+		"Folder created on the server. Check access in the dashboard before retrying.",
+	"A pasta já existe.": "The folder already exists.",
+	"O servidor IMAP negou a criação. Confira a permissão de criar pastas no provedor.":
+		"The IMAP server denied folder creation. Check folder creation rights with your provider.",
+	"Caminho de pasta inválido.": "Invalid folder path.",
+	"A pasta pai precisa existir e aceitar subpastas.":
+		"The parent folder must exist and allow subfolders.",
+	"Pasta indisponível.": "Folder unavailable.",
+	"Criação não confirmada. Consulte listar_pastas.":
+		"Folder creation could not be confirmed. Check the folder list.",
+	"Use o caminho completo retornado por listar_pastas, incluindo o prefixo.":
+		"Use the full folder path, including the prefix.",
 	"Rascunho salvo sem envio.": "Draft saved without sending.",
 	"Novo rascunho salvo sem envio. O servidor aceitou mover a versão anterior para a lixeira.":
 		"New draft saved without sending. The server accepted the move of the previous version to the trash.",
@@ -83,6 +96,19 @@ export const es: Record<string, string> = {
 		"Operación sin confirmar. Comprueba el buzón antes de intentarlo de nuevo.",
 	"Movimentação aceita pelo servidor.": "El servidor ha aceptado el traslado.",
 	"Pasta criada.": "Carpeta creada.",
+	"Pasta criada no servidor. Confira o acesso no painel antes de tentar novamente.":
+		"Carpeta creada en el servidor. Comprueba el acceso en el panel antes de volver a intentarlo.",
+	"A pasta já existe.": "La carpeta ya existe.",
+	"O servidor IMAP negou a criação. Confira a permissão de criar pastas no provedor.":
+		"El servidor IMAP denegó la creación. Revisa el permiso para crear carpetas con tu proveedor.",
+	"Caminho de pasta inválido.": "Ruta de carpeta no válida.",
+	"A pasta pai precisa existir e aceitar subpastas.":
+		"La carpeta principal debe existir y admitir subcarpetas.",
+	"Pasta indisponível.": "Carpeta no disponible.",
+	"Criação não confirmada. Consulte listar_pastas.":
+		"No se pudo confirmar la creación de la carpeta. Consulta la lista de carpetas.",
+	"Use o caminho completo retornado por listar_pastas, incluindo o prefixo.":
+		"Usa la ruta completa de la carpeta, incluido el prefijo.",
 	"Rascunho salvo sem envio.": "Borrador guardado sin enviar.",
 	"Novo rascunho salvo sem envio. O servidor aceitou mover a versão anterior para a lixeira.":
 		"Nuevo borrador guardado sin enviar. El servidor ha aceptado mover la versión anterior a la papelera.",

@@ -90,6 +90,15 @@ export const en: Record<string, string> = {
 	"Visível neste espaço do painel. Sem corpo, anexos ou envio externo.":
 		"Alerts are only visible in this workspace. They exclude message bodies and attachments and are never sent externally.",
 	"Criar pasta": "Create folder",
+	"Criar e autorizar esta pasta": "Create folder and grant access",
+	"Consultar totais, assuntos e remetentes":
+		"View message counts, subjects and senders",
+	"Mover mensagens com aprovação": "Move messages with approval",
+	"Mover para a lixeira com aprovação": "Move to trash with approval",
+	"Ao criar esta pasta, você concede ao agente os seguintes acessos":
+		"Creating this folder grants the agent the following access",
+	"Não foi possível verificar os acessos do agente. Atualize o painel.":
+		"Could not verify the agent’s permissions. Refresh the dashboard.",
 	"Mover mensagens": "Move messages",
 	"Mover para a lixeira": "Move to trash",
 	"Restaurar da lixeira": "Restore from trash",
@@ -368,6 +377,15 @@ export const es: Record<string, string> = {
 	"Visível neste espaço do painel. Sem corpo, anexos ou envio externo.":
 		"Los avisos solo se muestran en este espacio. No incluyen el cuerpo del mensaje ni los archivos adjuntos y no se envían fuera del panel.",
 	"Criar pasta": "Crear carpeta",
+	"Criar e autorizar esta pasta": "Crear esta carpeta y autorizar el acceso",
+	"Consultar totais, assuntos e remetentes":
+		"Consultar totales, asuntos y remitentes",
+	"Mover mensagens com aprovação": "Mover mensajes con aprobación",
+	"Mover para a lixeira com aprovação": "Mover a la papelera con aprobación",
+	"Ao criar esta pasta, você concede ao agente os seguintes acessos":
+		"Al crear esta carpeta, concedes al agente los siguientes permisos",
+	"Não foi possível verificar os acessos do agente. Atualize o painel.":
+		"No se pudieron verificar los permisos del agente. Actualiza el panel.",
 	"Mover mensagens": "Mover mensajes",
 	"Mover para a lixeira": "Mover a la papelera",
 	"Restaurar da lixeira": "Restaurar desde la papelera",

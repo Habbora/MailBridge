@@ -205,6 +205,22 @@ export const en: Record<string, string> = {
 	"Ler corpo das mensagens": "Read message bodies",
 	"Listar e baixar anexos": "List and download attachments",
 	"Criar pastas e mover mensagens": "Create folders and move messages",
+	"Criação de pastas": "Folder creation",
+	Desativada: "Disabled",
+	"Com aprovação": "With approval",
+	Automática: "Automatic",
+	"Criação de pastas desativada": "Folder creation disabled",
+	"Criar pastas com aprovação": "Create folders with approval",
+	"Criar pastas autorizadas sem aprovação":
+		"Create authorised folders without approval",
+	"Criar apenas pastas autorizadas, com aprovação":
+		"Create only authorised folders, with approval",
+	"O agente pode criar pastas sem aprovação apenas nos caminhos exatos que você incluir em Pastas.":
+		"The agent can create folders without approval only at the exact paths you add under Folders.",
+	"O agente pode sugerir novos nomes. Ao aprovar no painel, você cria a pasta e autoriza o acesso do agente.":
+		"The agent can suggest new names. Approving a proposal in the dashboard creates the folder and grants the agent access.",
+	"Autorizo o agente a criar pastas nos caminhos indicados sem aprovação no painel.":
+		"I authorise the agent to create folders at the specified paths without dashboard approval.",
 	"Mover entre pastas sem aprovação": "Move between folders without approval",
 	"Mover para a lixeira sem aprovação": "Move to trash without approval",
 	"As ações sem aprovação são imediatas e podem afetar várias mensagens de uma vez. Restaurar mensagens exige aprovação.":
@@ -449,6 +465,22 @@ export const es: Record<string, string> = {
 	"Ler corpo das mensagens": "Leer el cuerpo de los mensajes",
 	"Listar e baixar anexos": "Listar y descargar archivos adjuntos",
 	"Criar pastas e mover mensagens": "Crear carpetas y mover mensajes",
+	"Criação de pastas": "Creación de carpetas",
+	Desativada: "Desactivada",
+	"Com aprovação": "Con aprobación",
+	Automática: "Automática",
+	"Criação de pastas desativada": "Creación de carpetas desactivada",
+	"Criar pastas com aprovação": "Crear carpetas con aprobación",
+	"Criar pastas autorizadas sem aprovação":
+		"Crear carpetas autorizadas sin aprobación",
+	"Criar apenas pastas autorizadas, com aprovação":
+		"Crear solo carpetas autorizadas, con aprobación",
+	"O agente pode criar pastas sem aprovação apenas nos caminhos exatos que você incluir em Pastas.":
+		"El agente puede crear carpetas sin aprobación únicamente en las rutas exactas que añadas en Carpetas.",
+	"O agente pode sugerir novos nomes. Ao aprovar no painel, você cria a pasta e autoriza o acesso do agente.":
+		"El agente puede sugerir nuevos nombres. Al aprobar la propuesta en el panel, creas la carpeta y autorizas el acceso del agente.",
+	"Autorizo o agente a criar pastas nos caminhos indicados sem aprovação no painel.":
+		"Autorizo al agente a crear carpetas en las rutas indicadas sin aprobación en el panel.",
 	"Mover entre pastas sem aprovação": "Mover entre carpetas sin aprobación",
 	"Mover para a lixeira sem aprovação": "Mover a la papelera sin aprobación",
 	"As ações sem aprovação são imediatas e podem afetar várias mensagens de uma vez. Restaurar mensagens exige aprovação.":

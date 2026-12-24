@@ -69,13 +69,21 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 		await expect(page.getByLabel("Permitir envio automático")).toBeChecked();
 		const autoMove = page.getByLabel("Mover entre pastas sem aprovação");
 		const autoTrash = page.getByLabel("Mover para a lixeira sem aprovação");
+		const creation = page.getByLabel("Criação de pastas");
+		await expect(creation).toHaveValue("aprovacao");
+		await creation.selectOption("automatica");
 		await expect(autoMove).not.toBeChecked();
 		await expect(autoTrash).not.toBeChecked();
 		await autoMove.check();
 		await autoTrash.check();
 		await page.getByLabel("Criar pastas e mover mensagens").uncheck();
 		await expect(autoMove).toHaveCount(0);
+		await expect(creation).toHaveCount(0);
 		await page.getByLabel("Controle total").check();
+		await expect(creation).toHaveValue("aprovacao");
+		await creation.selectOption("automatica");
+		const allowCreate = page.getByLabel("Autorizo o agente a criar pastas");
+		await expect(allowCreate).not.toBeChecked();
 		await expect(autoMove).not.toBeChecked();
 		await expect(autoTrash).toBeChecked();
 		await autoMove.check();
@@ -89,6 +97,10 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 		await expect(allowMove).not.toBeChecked();
 		await expect(allowTrash).not.toBeChecked();
 		const connect = page.getByRole("button", { name: "Testar e conectar" });
+		await connect.tap();
+		await expect(allowCreate).toHaveJSProperty("required", true);
+		expect(submitted).toBeUndefined();
+		await allowCreate.check();
 		await connect.tap();
 		await expect(allowMove).toHaveJSProperty("required", true);
 		await allowMove.check();
@@ -112,6 +124,7 @@ test("link de cadastro móvel mostra o destino e permite autorizar a caixa sem s
 			senha: "senha-de-teste",
 			permissoes: {
 				ler: true,
+				criarPastas: "automatica",
 				autoMover: true,
 				autoApagar: true,
 				autoEnviar: true,

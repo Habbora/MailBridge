@@ -225,11 +225,11 @@ export const routes = (l: Localize) => [
 	],
 	[
 		"decidir",
-		"id, aprovar, operacao?",
+		"id, aprovar, operacao?, autorizarPasta?",
 		l(
-			"Revise a prévia em estado. Para aprovar mudanças IMAP, copie operacao da proposta. Para envio SMTP, omita operacao. A aprovação pode alterar a caixa ou enviar e-mail real. Verifique resultado.parcial antes de repetir.",
-			"Review the preview in estado. To approve IMAP changes, copy operacao from the proposal. For SMTP, omit operacao. Approving can change the mailbox or send real email. Check resultado.parcial before retrying.",
-			"Revisa la vista previa en estado. Para aprobar cambios IMAP, copia operacao de la propuesta. Para SMTP, omite operacao. Aprobar puede modificar el buzón o enviar correo real. Comprueba resultado.parcial antes de repetir.",
+			"Revise a prévia em estado. Ao aprovar uma operação IMAP, copie operacao. Se a proposta indicar autorizarPasta, envie autorizarPasta=true somente após confirmar o novo acesso. Para envio SMTP, omita os dois campos. A aprovação altera a caixa ou envia e-mail real. Confira resultado.parcial antes de repetir.",
+			"Review the preview in estado. Copy operacao when approving IMAP changes. If the proposal specifies autorizarPasta, send autorizarPasta=true only after confirming the new access. For SMTP, omit both fields. Approval changes the mailbox or sends real email. Check resultado.parcial before retrying.",
+			"Revisa la vista previa en estado. Copia operacao al aprobar cambios IMAP. Si la propuesta indica autorizarPasta, envía autorizarPasta=true solo tras confirmar el nuevo acceso. Para SMTP, omite ambos campos. Aprobar modifica el buzón o envía correo real. Comprueba resultado.parcial antes de repetir.",
 		),
 	],
 	[

@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { BoxEditor, envelopes } from "./BoxPermissions";
+import { BoxEditor, creationSummary, envelopes } from "./BoxPermissions";
 import { Button } from "./components/ui/button";
 import type {
 	BoxPermissions,
@@ -102,6 +102,9 @@ function revokePrompt(agent: AuthorizedAgent) {
 
 function automaticActions(p: BoxPermissions) {
 	return [
+		p.organizar &&
+			p.criarPastas === "automatica" &&
+			creationSummary(p.criarPastas),
 		p.autoMover && t("Mover entre pastas sem aprovação"),
 		p.autoApagar && t("Mover para a lixeira sem aprovação"),
 		p.autoEnviar && t("Enviar sem aprovação"),
@@ -240,6 +243,7 @@ export function Agents({
 											{t("Envelopes")} {a.ler && t(" · Leitura")}{" "}
 											{a.anexos && t(" · Anexos")}{" "}
 											{a.organizar && t(" · Organização")}
+											{a.organizar && " · " + creationSummary()}
 											{a.rascunhos && t(" · Rascunhos")}
 											{a.enviar && t(" · Propostas de envio")}
 										</small>
@@ -253,6 +257,9 @@ export function Agents({
 													{p.ler && t(" · Leitura")}{" "}
 													{p.anexos && t(" · Anexos")}{" "}
 													{p.organizar && t(" · Organização")}{" "}
+													{p.organizar &&
+														p.criarPastas !== "automatica" &&
+														" · " + creationSummary(p.criarPastas)}
 													{p.rascunhos && t(" · Rascunhos")}{" "}
 													{p.apagar && t(" · Apagar")}{" "}
 													{p.restaurar && t(" · Restaurar")}{" "}
@@ -446,7 +453,7 @@ export function Agents({
 						))}
 					<small>
 						{t(
-							"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.",
+							"Restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.",
 						)}
 					</small>
 					<Button disabled={busy || (!manager && !contas.length)}>

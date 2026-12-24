@@ -17,6 +17,7 @@ const views = [
 		mailboxes: "Mailboxes",
 		agents: "Agents",
 		full: "Full control",
+		creation: "Folder creation",
 		autoMove: "Move between folders without approval",
 		autoTrash: "Move to trash without approval",
 		automatic: "Allow automatic sending",
@@ -38,6 +39,7 @@ const views = [
 		mailboxes: "Buzones",
 		agents: "Agentes",
 		full: "Control total",
+		creation: "Creación de carpetas",
 		autoMove: "Mover entre carpetas sin aprobación",
 		autoTrash: "Mover a la papelera sin aprobación",
 		automatic: "Permitir el envío automático",
@@ -59,6 +61,7 @@ const views = [
 		mailboxes: "Contas",
 		agents: "Agentes",
 		full: "Controle total",
+		creation: "Criação de pastas",
 		autoMove: "Mover entre pastas sem aprovação",
 		autoTrash: "Mover para a lixeira sem aprovação",
 		automatic: "Permitir envio automático",
@@ -178,6 +181,9 @@ test("idioma do navegador e escolha persistida na página pública, login, paine
 			await page
 				.getByRole("checkbox", { name: view.full, exact: true })
 				.check();
+			await expect(
+				page.getByRole("combobox", { name: view.creation, exact: true }),
+			).toHaveValue("aprovacao");
 			for (const name of [view.automatic, view.trash])
 				await expect(
 					page.getByRole("checkbox", { name, exact: true }),

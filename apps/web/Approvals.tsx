@@ -1,18 +1,57 @@
 import { t, locale } from "./i18n";
 import { Button } from "./components/ui/button";
-import type { DashboardState, ImapProposal } from "../../packages/core/models";
+import type {
+	BoxPermissions,
+	DashboardState,
+	ImapProposal,
+} from "../../packages/core/models";
 import { changes } from "../../packages/core/tools";
 import type { Controls } from "./useDashboard";
 
+function FolderGrant({ rights }: { rights: BoxPermissions }) {
+	const actions = [
+		t("Consultar totais, assuntos e remetentes"),
+		rights.ler && t("Ler corpo das mensagens"),
+		rights.anexos && t("Listar e baixar anexos"),
+		rights.autoMover
+			? t("Mover entre pastas sem aprovação")
+			: t("Mover mensagens com aprovação"),
+		rights.apagar &&
+			(rights.autoApagar
+				? t("Mover para a lixeira sem aprovação")
+				: t("Mover para a lixeira com aprovação")),
+		rights.restaurar && t("Restaurar mensagens"),
+		rights.enviar &&
+			(rights.autoEnviar
+				? t("Enviar sem aprovação")
+				: t("Propor envios e respostas")),
+	];
+	return (
+		<div className="rounded-lg bg-amber-50 p-3 text-amber-950">
+			<p>
+				{t("Ao criar esta pasta, você concede ao agente os seguintes acessos")}
+			</p>
+			<ul className="mt-1 list-disc pl-5">
+				{actions.map((action) => action && <li key={action}>{action}</li>)}
+			</ul>
+		</div>
+	);
+}
+
 function MailboxChange({
 	item,
+	rights,
 	controls,
 }: {
 	item: ImapProposal;
+	rights?: BoxPermissions;
 	controls: Controls;
 }) {
 	const { id, operacao, dados, previa } = item;
 	const title = t(changes[operacao]);
+	const grant = operacao === "criar_pasta" && item.autorizarPasta;
+	const action = grant ? t("Criar e autorizar esta pasta") : title;
+	const canGrant = rights?.organizar && rights.criarPastas === "aprovacao";
 	const { run, busy } = controls;
 	const messages = previa.mensagens ?? [];
 	return (
@@ -26,11 +65,24 @@ function MailboxChange({
 					</p>
 				)}
 			<p>
-				{t("Pasta")} <b>{dados.pasta}</b>
+				{t("Pasta")}{" "}
+				<b>
+					<bdi className="whitespace-pre-wrap">{dados.pasta}</bdi>
+				</b>
 				{previa.uidValidity && (
 					<small> · UIDVALIDITY {previa.uidValidity}</small>
 				)}
 			</p>
+			{grant &&
+				(canGrant && rights ? (
+					<FolderGrant rights={rights} />
+				) : (
+					<p role="alert">
+						{t(
+							"Não foi possível verificar os acessos do agente. Atualize o painel.",
+						)}
+					</p>
+				))}
 			{dados.destino && (
 				<p>
 					{operacao === "editar_rascunho"
@@ -75,13 +127,18 @@ function MailboxChange({
 			)}
 			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
 				<Button
-					disabled={busy}
+					disabled={busy || (grant && !canGrant)}
 					onClick={() =>
-						confirm(t("{action} nesta caixa?", { action: title })) &&
-						run("decidir", { id, operacao, aprovar: true })
+						confirm(t("{action} nesta caixa?", { action })) &&
+						run("decidir", {
+							id,
+							operacao,
+							aprovar: true,
+							...(grant && { autorizarPasta: true }),
+						})
 					}
 				>
-					{title}
+					{action}
 				</Button>
 				<Button
 					variant="destructive"
@@ -105,6 +162,7 @@ export function Approvals({
 	const { contas, agentes, fila } = data;
 	const { busy, run } = controls;
 	const accounts = new Map(contas.map((c) => [c.id, c]));
+	const agents = new Map(agentes.map((a) => [a.id, a]));
 	return (
 		<section className="card">
 			<h2>{t("Propostas para aprovação")}</h2>
@@ -123,8 +181,8 @@ export function Approvals({
 						</p>
 					))}
 					<small>
-						{agentes.find((a) => a.id === draft.agente)?.nome} ·{" "}
-						{accounts.get(draft.conta)?.email}
+						<bdi>{agents.get(draft.agente)?.nome}</bdi> · ID{" "}
+						{draft.agente.slice(0, 8)} · {accounts.get(draft.conta)?.email}
 						{!("operacao" in draft) &&
 							" " +
 								t("via {server}", {
@@ -132,7 +190,11 @@ export function Approvals({
 								})}
 					</small>
 					{"operacao" in draft ? (
-						<MailboxChange item={draft} controls={controls} />
+						<MailboxChange
+							item={draft}
+							rights={agents.get(draft.agente)?.permissoes?.[draft.conta]}
+							controls={controls}
+						/>
 					) : (
 						<>
 							<h2>{t("Para {email}", { email: draft.para })}</h2>

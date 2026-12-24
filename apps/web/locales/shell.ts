@@ -91,8 +91,8 @@ export const en: Record<string, string> = {
 	"Caixas permitidas": "Allowed mailboxes",
 	"Inclui consulta de totais, assuntos e remetentes.":
 		"Includes message counts, subjects and senders.",
-	"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
-		"Creating folders, restoring messages and saving or editing drafts always require dashboard approval. To edit drafts, also enable Delete.",
+	"Restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
+		"Restoring messages and saving or editing drafts always require dashboard approval. To edit drafts, also enable Delete.",
 	"Autorizar {app}": "Authorise {app}",
 	"Gerar token MCP": "Generate MCP token",
 	Cancelar: "Cancel",
@@ -239,8 +239,8 @@ export const es: Record<string, string> = {
 	"Caixas permitidas": "Buzones permitidos",
 	"Inclui consulta de totais, assuntos e remetentes.":
 		"Incluye totales, asuntos y remitentes.",
-	"Criar pastas, restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
-		"Crear carpetas, restaurar mensajes y guardar o editar borradores siempre requiere aprobación en el panel. Para editar borradores, habilita también Eliminar.",
+	"Restaurar mensagens e salvar ou editar rascunhos sempre exigem aprovação no painel. Para editar um rascunho, habilite também Apagar.":
+		"Restaurar mensajes y guardar o editar borradores siempre requiere aprobación en el panel. Para editar borradores, habilita también Eliminar.",
 	"Autorizar {app}": "Autorizar {app}",
 	"Gerar token MCP": "Generar token MCP",
 	Cancelar: "Cancelar",

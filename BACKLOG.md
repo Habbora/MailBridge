@@ -1,5 +1,11 @@
 # Melhorias futuras do MailBridge
 
+## Organização de e-mails pelo agente
+
+**Implementada na versão 2.5.0.** [Plano de criação de pastas, erros e limites de chamadas](PLANO-ORGANIZACAO.md).
+
+O teste com “Newsletters e Ofertas” cobre a aprovação, a visibilidade do destino e a movimentação em lote com novos UIDs. Acompanhar o registro `mailbridge.mcp.failure` após a publicação antes de ajustar os limites da instalação.
+
 ## Lixeira virtual por token
 
 **Implementada na versão 2.0.**
